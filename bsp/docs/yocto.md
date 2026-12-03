@@ -51,7 +51,7 @@ Raspberry Pi Imager → "Use custom" → **32GB 카드**(64GB 카드 아님) →
 | 확인 | 명령 | 정상 결과 |
 | --- | --- | --- |
 | 빌드 변수 | `bitbake -e veda-image \| grep -E '^(RPI_USE_U_BOOT\|IMAGE_BOOT_FILES)='` | `"1"`, 끝에 `Image u-boot.bin;kernel8.img boot.scr` |
-| `config.txt` | `grep -n dtoverlay tmp/deploy/images/raspberrypi4-64/bootfiles/config.txt` | 장치 overlay 6줄(`mpu6050-iio`·`i2c-pwm-pca9685a`·`inmp441-study`·`srf04`·`pwm-2chan`·`imx219-study`) |
+| `config.txt` | `grep -nE 'dtoverlay\|enable_uart' tmp/deploy/images/raspberrypi4-64/bootfiles/config.txt` | 장치 overlay 6줄(`mpu6050-iio`·`i2c-pwm-pca9685a`·`inmp441-study`·`srf04`·`disable-bt`·`imx219-study`)과 `enable_uart=1`. `cmdline.txt`에 `console=serial0`이 없어야 함(STM32 UART) |
 | 모듈 패키지 | `oe-pkgdata-util list-pkg-files mpu6050-iio` | `/lib/modules/6.6.63-v8/updates/*.ko.xz` |
 | 부팅 | `[Yocto] uname -r` | `6.6.63-v8` |
 | 네트워크 | 노트북 `ssh yocto` | 비밀번호 없이 root 접속 |

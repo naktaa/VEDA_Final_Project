@@ -13,7 +13,8 @@ VEDA_Final_Project/
 ├─ tank/
 ├─ ruview/
 ├─ qt/
-└─ bsp/
+├─ bsp/
+└─ firmware/
 ```
 
 ## 모듈
@@ -23,6 +24,7 @@ VEDA_Final_Project/
 - `ruview/`: ESP32-S3 기반 RuView 펌웨어 프로젝트
 - `qt/`: Windows Qt 관제 클라이언트
 - `bsp/`: 라즈베리파이 4 커널 드라이버·Device Tree overlay·U-Boot·Yocto 레이어 (tank 보드)
+- `firmware/`: tank 모터를 구동하는 STM32(NUCLEO-F103RB) 펌웨어와 Pi↔STM32 UART 프레임 모듈
 
 ## 빌드 진입점
 
@@ -70,3 +72,4 @@ idf.py -C ruview build
 - [qt/README.md](qt/README.md)
 - [ruview/README.md](ruview/README.md)
 - [bsp/README.md](bsp/README.md)
+- [firmware/stm32/README.md](firmware/stm32/README.md)

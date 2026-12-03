@@ -22,12 +22,12 @@
 - 실행 위치는 명령 블록 첫 줄에 `# [WSL]`·`# [Pi]`(64GB 카드)·`# [Yocto]`(Yocto 카드)로 적는다.
 
 ## 한 번에 확인: devcheck
-[devcheck.c](../apps/devcheck/devcheck.c)는 6개 장치를 sysfs·IIO·ALSA·PWM·rpicam으로 읽어 PASS/FAIL을 낸다. 장치 번호를 고정하지 않고 이름으로 찾으므로 두 카드에서 같은 명령을 쓴다.
+[devcheck.c](../apps/devcheck/devcheck.c)는 6개 장치를 sysfs·IIO·ALSA·PWM·rpicam·UART(STM32 PING)로 읽어 PASS/FAIL을 낸다. 장치 번호를 고정하지 않고 이름으로 찾으므로 두 카드에서 같은 명령을 쓴다.
 
 ```bash
 # [Yocto] root — 이미지에 설치됨
 devcheck all                 # 6개 PASS, 종료 코드 0
-devcheck imu                 # 하나만: imu|pca|cam|mic|sonar|pwm
+devcheck imu                 # 하나만: imu|pca|cam|mic|sonar|uart (uart는 tank를 끈 상태에서)
 # [Pi] 64GB 카드 — WSL에서 make -C bsp/apps/devcheck deploy
 sudo ~/bsp/apps/devcheck all
 ```

@@ -19,5 +19,8 @@ dtoverlay=i2c-pwm-pca9685a,addr=0x40
 dtoverlay=inmp441-study
 # HC-SR04 초음파(Trig GPIO23, Echo GPIO24 분압). CONFIG_SRF04=m 커널이 필요하다(bsp/kernel/veda.config).
 dtoverlay=srf04
-# 모터 EN PWM: GPIO12/13 ALT0. tank_drive가 이 PWM 칩을 쓴다.
-dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4
+# STM32 모터 링크(GPIO14 TXD, GPIO15 RXD, 115200). 블루투스가 쓰던 PL011을 헤더로 돌려 /dev/serial0으로 쓴다.
+# 시리얼 콘솔은 꺼야 한다: cmdline.txt에서 console=serial0,115200을 지운다(raspi-config Serial: login shell 끔, hardware 켬).
+# Raspberry Pi OS는 hciuart도 끈다: sudo systemctl disable hciuart
+enable_uart=1
+dtoverlay=disable-bt

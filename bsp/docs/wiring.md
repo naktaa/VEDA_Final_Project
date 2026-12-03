@@ -2,22 +2,26 @@
 
 bsp-study `docs/bringup.md`의 핀 연결표를 옮겼다. ●·○ 표시와 "사용자 확인" 기록은 bsp-study 보드 기준이다.
 
-## tank 모터 배선 변경 (실구동 미검증)
+## tank 모터 배선: STM32 (실구동 미검증)
 
-I2S 마이크가 GPIO18~21을 쓰므로 [tank_drive.cpp](../../tank/src/tank_drive.cpp)의 모터 핀을 아래처럼 옮겼다. 코드와 이 표만 바꿨고, 모터를 실제로 돌려 확인하지 않았다. 배선을 바꿀 때는 전원을 분리한다.
+모터 PWM·방향은 NUCLEO-F103RB가 구동하고, Pi는 UART로 명령만 보낸다([firmware/stm32](../../firmware/stm32/README.md)). 코드와 이 표만 바꿨고 모터를 실제로 돌려 확인하지 않았다. 배선을 바꿀 때는 전원을 분리한다.
 
-| 신호 | 이전 (wiringPi 번호 → BCM) | 현재 (BCM / 물리 핀) | 제어 |
+| 연결 | Pi (BCM / 물리) | NUCLEO-F103RB | 비고 |
 | --- | --- | --- | --- |
-| L_EN | 1 → GPIO18 | GPIO12 / 32 | SoC PWM ch0 (`pwm-2chan`) |
-| R_EN | 24 → GPIO19 | GPIO13 / 33 | SoC PWM ch1 (`pwm-2chan`) |
-| L_IN1 | 28 → GPIO20 | GPIO5 / 29 | libgpiod `/dev/gpiochip0` |
-| L_IN2 | 27 → GPIO16 | GPIO6 / 31 | libgpiod |
-| R_IN1 | 25 → GPIO26 | GPIO16 / 36 | libgpiod |
-| R_IN2 | 23 → GPIO13 | GPIO26 / 37 | libgpiod |
+| UART | GPIO14 TXD / 8 | PA10 USART1_RX (Arduino D2) | 3.3V 신호끼리 직결, 115200 8N1 |
+| UART | GPIO15 RXD / 10 | PA9 USART1_TX (Arduino D8) | |
+| GND | GND / 25 | GND | 모터 드라이버 GND까지 공통 |
 
-- `config.txt`에 `dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4`가 있어야 tank가 모터 PWM 칩을 찾는다([pwm](pwm.md)).
-- PWM 주기는 이전 wiringPi 설정(약 586Hz)과 같은 1,706,667ns로 두었다.
-- 모터 드라이버 GND는 Pi GND와 공통으로 둔다(아래 40핀 표의 물리 25).
+| 모터 드라이버 | NUCLEO-F103RB | 비고 |
+| --- | --- | --- |
+| L_EN | PA6 TIM3_CH1 (Arduino D12) | PWM 1kHz. **외부 10k 풀다운 → GND** |
+| R_EN | PA7 TIM3_CH2 (Arduino D11) | 같음 |
+| L_IN1 / L_IN2 | PB12 / PB13 (CN10 morpho) | 정방향 IN1=LOW, IN2=HIGH(기존 tank 규칙) |
+| R_IN1 / R_IN2 | PB14 / PB15 (CN10 morpho) | 같음 |
+
+- EN 풀다운은 STM32가 리셋·플래시 중이라 PA6/PA7이 입력(플로팅)일 때 모터가 돌지 않게 한다.
+- `config.txt`에 `enable_uart=1`, `dtoverlay=disable-bt`가 있어야 하고 시리얼 콘솔은 꺼야 한다([config.txt.example](../overlays/config.txt.example)).
+- 이전 배치: VEDA 원래 배선(EN GPIO18/19, IN GPIO20/16/26/13)은 마이크 I2S와 겹쳤다. 그 뒤 Pi 직접 구동(EN GPIO12/13, IN GPIO5/6/16/26)으로 옮겼다가 STM32로 바꿨다. 지금 Pi 모터 핀은 쓰지 않는다.
 
 ## 모듈과 핀 연결표
 
@@ -79,8 +83,8 @@ GY-521의 물리 핀 1·3·5·6 연결을 사용자 보고로 확인했다. 물�
 | ● IMU VCC | 3.3V | 1 | 2 | 5V | ● 초음파 VCC |
 | ● IMU SDA · ● PCA9685 SDA (공유, 브레드보드 분기) | GPIO2 SDA1 | 3 | 4 | 5V | (여유 5V) |
 | ● IMU SCL · ● PCA9685 SCL (공유, 브레드보드 분기) | GPIO3 SCL1 | 5 | 6 | GND | ● IMU GND |
-|  | GPIO4 | 7 | 8 | GPIO14 TXD |  |
-| (AD0 LOW 선택) | GND | 9 | 10 | GPIO15 RXD |  |
+|  | GPIO4 | 7 | 8 | GPIO14 TXD | ○ STM32 PA10(RX) |
+| (AD0 LOW 선택) | GND | 9 | 10 | GPIO15 RXD | ○ STM32 PA9(TX) |
 | ● IMU INT | GPIO17 | 11 | 12 | GPIO18 PCM_CLK | ● 마이크 SCK |
 |  | GPIO27 | 13 | 14 | GND | ● 초음파 GND |
 |  | GPIO22 | 15 | 16 | GPIO23 | ● 초음파 Trig |
@@ -88,13 +92,13 @@ GY-521의 물리 핀 1·3·5·6 연결을 사용자 보고로 확인했다. 물�
 |  | GPIO10 MOSI | 19 | 20 | GND | ● PCA9685 GND |
 |  | GPIO9 MISO | 21 | 22 | GPIO25 |  |
 |  | GPIO11 SCLK | 23 | 24 | GPIO8 CE0 |  |
-| ○ 모터 GND(공통) | GND | 25 | 26 | GPIO7 CE1 |  |
+| ○ STM32·모터 GND(공통) | GND | 25 | 26 | GPIO7 CE1 |  |
 | (HAT EEPROM, 사용 금지) | GPIO0 | 27 | 28 | GPIO1 | (HAT EEPROM, 사용 금지) |
-| ○ 모터 L_IN1 | GPIO5 | 29 | 30 | GND |  |
-| ○ 모터 L_IN2 | GPIO6 | 31 | 32 | GPIO12 PWM0 | ○ 모터 L_EN |
-| ○ 모터 R_EN | GPIO13 PWM1 | 33 | 34 | GND | ● 마이크 L/R |
-| ● 마이크 WS | GPIO19 PCM_FS | 35 | 36 | GPIO16 | ○ 모터 R_IN1 |
-| ○ 모터 R_IN2 | GPIO26 | 37 | 38 | GPIO20 PCM_DIN | ● 마이크 SD |
+|  | GPIO5 | 29 | 30 | GND |  |
+|  | GPIO6 | 31 | 32 | GPIO12 PWM0 |  |
+|  | GPIO13 PWM1 | 33 | 34 | GND | ● 마이크 L/R |
+| ● 마이크 WS | GPIO19 PCM_FS | 35 | 36 | GPIO16 |  |
+|  | GPIO26 | 37 | 38 | GPIO20 PCM_DIN | ● 마이크 SD |
 | ● 마이크 GND | GND | 39 | 40 | GPIO21 PCM_DOUT | (I2S pinctrl이 점유, 다른 용도 금지) |
 
 **공유 지점** (모듈을 동시에 쓸 때)
@@ -104,10 +108,9 @@ GY-521의 물리 핀 1·3·5·6 연결을 사용자 보고로 확인했다. 물�
 | 3.3V | 17 | 마이크 VDD, PCA9685 VCC | 브레드보드 3.3V 레일 | 레일에는 3.3V만 둔다(5V 물리 2·4와 구분). 물리 1은 IMU 전용. 합계 전류와 Pi 3.3V 허용 전류는 확인 필요 |
 | I2C1 SDA·SCL | 3·5 | IMU `0x68`, PCA9685 `0x40`(All Call `0x70`) | 브레드보드 한 열씩 분기 | 주소로 구분. Pi 보드 1.8kΩ 풀업과 모듈 풀업이 병렬로 붙음(모듈 풀업 값 확인 필요). PCA9685 VCC는 반드시 3.3V(5V면 모듈 풀업 때문에 SDA·SCL이 5V가 됨) |
 | GND | 6·14·20·39 등 | 장치마다 개별 핀 | Pi 안에서 모두 연결됨 | 외부 전원을 쓰면 그 GND를 Pi GND와 공통으로 둔다 |
-| PWM 블록 | (핀 아님) | 모터 내장 PWM, 온보드 아날로그 오디오 | `dtparam=audio` 상태로 정함 | 확인 안 함(17단계 제외) |
 
 **겹침·주의**
-- 마이크 I2S(GPIO18~20)와 VEDA 모터 배선이 겹치므로 모터는 PWM을 GPIO12/13(`pwm-2chan` ALT0)으로, 방향 핀을 GPIO5·6·16·26으로 옮긴 배치다. 온보드 아날로그 오디오도 PWM 두 채널을 쓰지만 충돌은 확인하지 않았다(17단계 제외, 18단계는 PWM sysfs 값만 확인).
+- 마이크 I2S(GPIO18~20)와 VEDA 모터 배선이 겹치므로 모터 구동은 STM32로 옮겼다(위 tank 모터 배선). Pi는 GPIO14/15 UART만 쓰고, PL011을 헤더로 돌리므로(`disable-bt`) 온보드 블루투스는 쓰지 않는다.
 - 초음파 Echo는 5V 출력이라 분압 후 연결한다. 서보 V+·모터 전원은 Pi 5V가 아닌 외부 전원을 쓰고 GND만 공통으로 둔다.
 - 3.3V는 물리 1·17 두 핀뿐이다. IMU·마이크·PCA9685 로직만 연결한다(분배는 위 공유 지점 표).
 

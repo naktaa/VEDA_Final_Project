@@ -3,6 +3,8 @@ cmake_minimum_required(VERSION 3.16)
 if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
   project(tank_hybrid_eis LANGUAGES CXX)
 endif()
+# firmware/protocol/motor_proto.c(STM32와 같이 쓰는 순수 C 모듈)를 빌드한다.
+enable_language(C)
 
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../cmake/ProjectOptions.cmake")
   include("${CMAKE_CURRENT_LIST_DIR}/../cmake/ProjectOptions.cmake")
@@ -84,6 +86,8 @@ set(COMMON_SOURCES
   src/rc_status_publisher.cpp
   src/rc_status_types.cpp
   src/rtsp_server.cpp
+  src/stm32_link.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../firmware/protocol/motor_proto.c
   src/sysfs_pwm.cpp
   src/system_usage_monitor.cpp
   src/tank_drive.cpp
@@ -93,6 +97,7 @@ set(COMMON_SOURCES
 
 set(COMMON_INCLUDE_DIRS
   ${CMAKE_CURRENT_SOURCE_DIR}/include
+  ${CMAKE_CURRENT_SOURCE_DIR}/../firmware/protocol
   ${OpenCV_INCLUDE_DIRS}
   ${GST_INCLUDE_DIRS}
   ${LIBCAMERA_INCLUDE_DIRS}
@@ -174,7 +179,6 @@ if(BUILD_LEGACY_VARIANTS)
     src/main_raw.cpp
     src/app_config.cpp
     src/frame_jpeg_cache.cpp
-    src/gpio_line.cpp
     src/gst_camera_capture.cpp
     src/http_vr_server.cpp
     src/image_utils.cpp
@@ -182,6 +186,8 @@ if(BUILD_LEGACY_VARIANTS)
     src/mqtt_drive.cpp
     src/ptz_control.cpp
     src/rtsp_server.cpp
+    src/stm32_link.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../firmware/protocol/motor_proto.c
     src/sysfs_pwm.cpp
     src/tank_drive.cpp
     src/timebase.cpp

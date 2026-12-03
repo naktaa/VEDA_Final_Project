@@ -142,6 +142,7 @@ std::string make_default_config_text() {
 
     oss << "# [imu] IMU 버스, 샘플링 속도, FIFO/인터럽트, 축 매핑\n";
     append_section(oss, "imu");
+    append_kv(oss, "backend", cfg.imu.backend);
     append_kv(oss, "bus", cfg.imu.bus);
     append_kv(oss, "addr", cfg.imu.addr);
     append_kv(oss, "int_gpio_chip", cfg.imu.int_gpio_chip);
@@ -281,8 +282,7 @@ std::string make_default_config_text() {
 
     oss << "# [ptz] 팬틸트 SG90 + PCA9685 설정\n";
     append_section(oss, "ptz");
-    append_kv(oss, "i2c_device", cfg.ptz.i2c_device);
-    append_kv(oss, "i2c_address", cfg.ptz.i2c_address);
+    append_kv(oss, "pwm_chip", cfg.ptz.pwm_chip);
     append_kv(oss, "pwm_frequency_hz", cfg.ptz.pwm_frequency_hz);
     append_kv(oss, "pan_channel", cfg.ptz.pan_channel);
     append_kv(oss, "tilt_channel", cfg.ptz.tilt_channel);
@@ -362,6 +362,7 @@ bool load_app_config(const std::string& path, AppConfig& config, std::string* er
             config.camera.frame_duration_us = normalized_frame_duration;
         }
 
+        load_string(map, "imu.backend", config.imu.backend);
         load_int(map, "imu.bus", config.imu.bus);
         load_int(map, "imu.addr", config.imu.addr);
         load_string(map, "imu.int_gpio_chip", config.imu.int_gpio_chip);
@@ -477,8 +478,7 @@ bool load_app_config(const std::string& path, AppConfig& config, std::string* er
         load_string(map, "http.tls_key_file", config.http.tls_key_file);
         load_bool(map, "http.redirect_http_to_https", config.http.redirect_http_to_https);
 
-        load_string(map, "ptz.i2c_device", config.ptz.i2c_device);
-        load_int(map, "ptz.i2c_address", config.ptz.i2c_address);
+        load_string(map, "ptz.pwm_chip", config.ptz.pwm_chip);
         load_int(map, "ptz.pwm_frequency_hz", config.ptz.pwm_frequency_hz);
         load_int(map, "ptz.pan_channel", config.ptz.pan_channel);
         load_int(map, "ptz.tilt_channel", config.ptz.tilt_channel);
@@ -545,6 +545,7 @@ bool write_app_config(const std::string& path, const AppConfig& config, std::str
         oss << "\n";
 
         append_section(oss, "imu");
+        append_kv(oss, "backend", copy.imu.backend);
         append_kv(oss, "bus", copy.imu.bus);
         append_kv(oss, "addr", copy.imu.addr);
         append_kv(oss, "int_gpio_chip", copy.imu.int_gpio_chip);
@@ -672,8 +673,7 @@ bool write_app_config(const std::string& path, const AppConfig& config, std::str
         oss << "\n";
 
         append_section(oss, "ptz");
-        append_kv(oss, "i2c_device", copy.ptz.i2c_device);
-        append_kv(oss, "i2c_address", copy.ptz.i2c_address);
+        append_kv(oss, "pwm_chip", copy.ptz.pwm_chip);
         append_kv(oss, "pwm_frequency_hz", copy.ptz.pwm_frequency_hz);
         append_kv(oss, "pan_channel", copy.ptz.pan_channel);
         append_kv(oss, "tilt_channel", copy.ptz.tilt_channel);

@@ -12,7 +12,8 @@ VEDA_Final_Project/
 ├─ server/
 ├─ tank/
 ├─ ruview/
-└─ qt/
+├─ qt/
+└─ bsp/
 ```
 
 ## 모듈
@@ -21,6 +22,7 @@ VEDA_Final_Project/
 - `tank/`: 라즈베리파이 RC 탱크 런타임, 하이브리드 EIS, RTSP, tiltVR HTTP 서버
 - `ruview/`: ESP32-S3 기반 RuView 펌웨어 프로젝트
 - `qt/`: Windows Qt 관제 클라이언트
+- `bsp/`: 라즈베리파이 4 커널 드라이버·Device Tree overlay·U-Boot·Yocto 레이어 (tank 보드)
 
 ## 빌드 진입점
 
@@ -67,3 +69,4 @@ idf.py -C ruview build
 - [tank/README.md](tank/README.md)
 - [qt/README.md](qt/README.md)
 - [ruview/README.md](ruview/README.md)
+- [bsp/README.md](bsp/README.md)

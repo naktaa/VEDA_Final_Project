@@ -9,8 +9,8 @@ enum class PtzMode {
 };
 
 struct PtzConfig {
-    std::string i2c_device = "/dev/i2c-1";
-    int i2c_address = 0x40;
+    // dtoverlay=i2c-pwm-pca9685a,addr=0x40 로 바인딩된 PCA9685의 pwmchip
+    std::string pwm_chip = "/sys/bus/i2c/drivers/pca9685-pwm/1-0040/pwm/pwmchip*";
     int pwm_frequency_hz = 50;
     int pan_channel = 0;
     int tilt_channel = 1;

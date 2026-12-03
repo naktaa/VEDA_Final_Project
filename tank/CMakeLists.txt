@@ -84,6 +84,7 @@ set(COMMON_SOURCES
   src/rc_status_publisher.cpp
   src/rc_status_types.cpp
   src/rtsp_server.cpp
+  src/sysfs_pwm.cpp
   src/system_usage_monitor.cpp
   src/tank_drive.cpp
   src/timebase.cpp
@@ -125,7 +126,6 @@ set(COMMON_LINK_LIBS
   ${MOSQUITTO_LIBRARIES}
   ${LIBGPIOD_LIBRARIES}
   Threads::Threads
-  wiringPi
 )
 
 if(TARGET cpp-httplib::cpp-httplib)
@@ -174,6 +174,7 @@ if(BUILD_LEGACY_VARIANTS)
     src/main_raw.cpp
     src/app_config.cpp
     src/frame_jpeg_cache.cpp
+    src/gpio_line.cpp
     src/gst_camera_capture.cpp
     src/http_vr_server.cpp
     src/image_utils.cpp
@@ -181,6 +182,7 @@ if(BUILD_LEGACY_VARIANTS)
     src/mqtt_drive.cpp
     src/ptz_control.cpp
     src/rtsp_server.cpp
+    src/sysfs_pwm.cpp
     src/tank_drive.cpp
     src/timebase.cpp
     src/vr_remote_input.cpp
@@ -227,7 +229,6 @@ target_link_libraries(calib PRIVATE
   ${LIBCAMERA_LIBRARIES}
   ${LIBGPIOD_LIBRARIES}
   Threads::Threads
-  wiringPi
 )
 if(COMMAND veda_set_runtime_output_dir)
   veda_set_runtime_output_dir(calib "${TANK_RUNTIME_DIR}")

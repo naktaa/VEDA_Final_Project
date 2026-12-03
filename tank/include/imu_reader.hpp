@@ -38,6 +38,9 @@ public:
                                         std::string* error = nullptr);
 
 private:
+    bool open_iio_buffer(std::string* error);
+    void close_iio_buffer();
+    void run_iio();
     bool open_device(std::string* error);
     bool configure_device(std::string* error);
     bool read_raw_rates(cv::Vec3d& raw_counts);
@@ -48,6 +51,8 @@ private:
 
     ImuConfig config_;
     int fd_ = -1;
+    bool use_iio_ = false;
+    std::string iio_dir_;
     bool use_interrupt_ = false;
     int resolved_int_line_offset_ = -1;
     std::string resolved_int_gpio_chip_;

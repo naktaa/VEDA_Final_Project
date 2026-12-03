@@ -21,6 +21,9 @@ struct CameraConfig {
 };
 
 struct ImuConfig {
+    // i2cdev: /dev/i2c-N 직접 접근(FIFO·INT, target_hz 적용)
+    // iio: bsp/의 mpu6050_iio 드라이버 버퍼(100Hz 고정, IRQ 타임스탬프)
+    std::string backend = "i2cdev";
     int bus = 1;
     int addr = 0x68;
     std::string int_gpio_chip = "/dev/gpiochip0";

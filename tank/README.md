@@ -61,3 +61,11 @@ cmake --build build -j
 - `docs/HYBRID_EIS_FRAMEWORK.md`
 - `docs/TILTVR_HTTPS.md`
 - `docs/TWOPIPELINE_TEST_GUIDE.md`
+
+## 장치 인터페이스
+
+IMU·PTZ·모터는 커널 드라이버를 거쳐 접근합니다. 필요한 overlay와 배선은 [bsp/README.md](../bsp/README.md#tank와의-연결)에 있습니다.
+
+- IMU: `[imu] backend=i2cdev`(기본, `/dev/i2c-1` 500Hz) 또는 `backend=iio`(`mpu6050_iio` 드라이버, 100Hz)
+- PTZ: PCA9685 pwmchip sysfs(`[ptz] pwm_chip`, `dtoverlay=i2c-pwm-pca9685a,addr=0x40` 필요)
+- 모터: SoC PWM(GPIO12/13, `dtoverlay=pwm-2chan,...`) + libgpiod 방향 핀(GPIO5/6/16/26). wiringPi 의존성은 없앴습니다. 실구동 미검증입니다.

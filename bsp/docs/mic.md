@@ -23,7 +23,7 @@
 | 사용자 인터페이스 | `arecord -l`의 `inmp441study`, `mic_capture` | 카드 같음. 이미지에 `arecord`는 없고 `devcheck mic`으로 확인 |
 
 - 소리 데이터는 코덱 드라이버를 지나지 않는다. 코덱은 형식(S24_LE·S32_LE)·채널·레이트(`[8000 50000]`)만 알린다.
-- I2S가 GPIO18~21을 쓰므로 VEDA 모터 배선과 겹친다. 모터 구동은 STM32로 옮겼다([wiring](wiring.md#tank-모터-배선-stm32-실구동-미검증)).
+- I2S가 GPIO18~21을 쓰므로 VEDA 모터 배선과 겹친다. 모터 구동은 STM32로 옮겼다([wiring](wiring.md#tank-모터-배선-stm32)).
 
 ## 3. 빌드·배포
 - **64GB 카드:** overlay와 코덱 모듈을 보내고 `config.txt`를 백업한 뒤 한 줄 추가한다.

@@ -5,15 +5,11 @@
  * Pi ↔ STM32 모터 프레임: SOF(0xA5), type, seq, len, payload[len], crc8
  * crc8은 poly 0x07, init 0x00이고 type부터 payload 끝까지 계산한다.
  * 다중 바이트 값은 little-endian이다.
- * libc를 쓰지 않으므로 STM32·Linux 사용자 공간·커널 모듈에서 같이 빌드한다.
+ * libc 함수를 쓰지 않으므로 STM32와 Linux 사용자 공간에서 같이 빌드한다.
  */
 
-#ifdef __KERNEL__
-#include <linux/types.h>
-#else
 #include <stddef.h>
 #include <stdint.h>
-#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -30,6 +26,7 @@ enum mp_type {
     MP_TYPE_DRIVE = 0x01,  /* Pi → STM32: int16 left, int16 right (−255~255) */
     MP_TYPE_STOP = 0x02,   /* Pi → STM32: payload 없음 */
     MP_TYPE_PING = 0x03,   /* Pi → STM32: payload 없음, 받은 뒤부터 DRIVE를 따른다 */
+    MP_TYPE_DEBUG_HANG = 0x7E, /* Pi → STM32: payload 없음. Debug 빌드 펌웨어만 처리(모터 태스크 정지 → IWDG 리셋 시험) */
     MP_TYPE_STATUS = 0x81, /* STM32 → Pi: 받은 프레임마다 한 번, seq를 그대로 돌려준다 */
 };
 

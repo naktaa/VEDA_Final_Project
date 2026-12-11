@@ -18,7 +18,7 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-// 모터 PWM·방향은 NUCLEO-F103RB가 구동한다(firmware/stm32). Pi는 UART로 명령만 보낸다. 실구동 미검증.
+// 모터 PWM·방향은 NUCLEO-F103RB가 구동한다(firmware/stm32). Pi는 UART로 명령만 보낸다.
 // /dev/serial0 = GPIO14/15 PL011 (config.txt: enable_uart=1, dtoverlay=disable-bt, 시리얼 콘솔 끔)
 constexpr const char* kMotorUartDevice = "/dev/serial0";
 
@@ -38,6 +38,7 @@ Clock::time_point g_last_motion;
 int g_motion_hold_timeout_ms = 200;
 bool g_idle_autostop_enabled = true;
 DriveSource g_active_source = DriveSource::kManualKey;
+bool g_link_ready_last = false;
 std::mutex g_state_mutex;
 
 struct SourceDriveState {
@@ -258,6 +259,7 @@ bool init() {
     g_motor_ready = true;
     g_active_source = DriveSource::kManualKey;
     g_source_states = {};
+    g_link_ready_last = false;
     g_last_motion = Clock::now();
     g_left_cmd = 0;
     g_right_cmd = 0;
@@ -450,6 +452,23 @@ void set_idle_autostop(bool enabled, int timeout_ms) {
 
 void tick() {
     std::lock_guard<std::mutex> lock(g_state_mutex);
+
+    // STM32 READY를 잃으면(리셋·무명령 정지·응답 없음) 모든 입력원을 멈춘다. 링크가 돌아와도 새 명령이 올 때까지 정지.
+    // take_ready_loss는 짧은 READY 상실을, is_ready 변화는 STATUS가 500ms 넘게 없는 경우를 맡는다.
+    const bool ready_lost = g_link.take_ready_loss();
+    const bool link_ready = g_link.is_ready();
+    if (ready_lost || (g_link_ready_last && !link_ready)) {
+        std::fprintf(stderr, "[TANK] motor link lost READY; all drive sources stopped\n");
+        for (SourceDriveState& state : g_source_states) {
+            set_state(state, 0, 0, 0, 0, Clock::now());
+        }
+        apply_selected_drive_locked();
+    }
+    g_link_ready_last = link_ready;
+
+    // 매 tick 현재 명령을 다시 넘긴다. Stm32Link는 200ms 넘게 갱신이 없으면 STOP을 보낸다.
+    apply_drive(g_left_cmd, g_right_cmd, g_left_pwm, g_right_pwm);
+
     if (!g_idle_autostop_enabled) {
         return;
     }

@@ -49,7 +49,7 @@ make -C bsp/apps/devcheck deploy                                 # 앱 → pi:~/
 | --- | --- | --- | --- |
 | IMU | [imu_reader.cpp](../tank/src/imu_reader.cpp) | `[imu] backend=iio`이면 `mpu6050-iio-study` IIO 버퍼(100Hz, IRQ 타임스탬프 `monotonic_raw`) | `dtoverlay=mpu6050-iio` + `mpu6050_iio.ko` |
 | PTZ 서보 | [ptz_control.cpp](../tank/src/ptz_control.cpp) | PCA9685 pwmchip sysfs(`[ptz] pwm_chip`) | `dtoverlay=i2c-pwm-pca9685a,addr=0x40` |
-| 모터 | [tank_drive.cpp](../tank/src/tank_drive.cpp), [stm32_link.cpp](../tank/src/stm32_link.cpp) | `/dev/serial0` termios, 50Hz 프레임 → [STM32](../firmware/stm32/README.md) | `enable_uart=1` + `dtoverlay=disable-bt`, 시리얼 콘솔 끔 + [배선](docs/wiring.md#tank-모터-배선-stm32-실구동-미검증) |
+| 모터 | [tank_drive.cpp](../tank/src/tank_drive.cpp), [stm32_link.cpp](../tank/src/stm32_link.cpp) | `/dev/serial0` termios, 50Hz 프레임 → [STM32](../firmware/stm32/README.md) | `enable_uart=1` + `dtoverlay=disable-bt`, 시리얼 콘솔 끔 + [배선](docs/wiring.md#tank-모터-배선-stm32) |
 | 카메라 | [libcamera_capture.cpp](../tank/src/libcamera_capture.cpp) | libcamera(코드 변경 없음) | `dtoverlay=imx219-study` + `camera_auto_detect=0` |
 
 - IMU 기본값은 `backend=i2cdev`(500Hz, 기존 경로)입니다. `mpu6050-iio` overlay가 0x68을 잡고 있으면 i2cdev는 열리지 않으므로 둘 중 하나만 씁니다.
@@ -57,7 +57,6 @@ make -C bsp/apps/devcheck deploy                                 # 앱 → pi:~/
 
 ## 한계
 
-- 모터(STM32 펌웨어·링크·배선)는 실구동으로 확인하지 않았습니다.
 - GPIO14/15 UART를 STM32가 쓰므로 시리얼 콘솔과 온보드 블루투스는 쓰지 않습니다.
 - `mpu6050_iio`는 100Hz·±2g·±250°/s 고정이고 센서 FIFO를 쓰지 않습니다. tank EIS의 500Hz 경로를 대신하지 못합니다.
 - `imx219_study`는 3280×2464 모드 하나(최대 21.19fps)입니다.

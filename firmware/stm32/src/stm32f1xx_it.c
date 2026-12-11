@@ -7,8 +7,10 @@ extern void xPortSysTickHandler(void);
 void NMI_Handler(void) {
 }
 
-/* 고장 처리기는 멈춰 있다가 IWDG 리셋으로 빠져나온다. */
+/* 고장 처리기는 EN(PWM)부터 끄고 멈춰 있다가 IWDG 리셋으로 빠져나온다. */
 void HardFault_Handler(void) {
+    MOTOR_TIM->CCR1 = 0;
+    MOTOR_TIM->CCR2 = 0;
     for (;;) {
     }
 }

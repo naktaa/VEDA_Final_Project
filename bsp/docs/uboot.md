@@ -5,7 +5,7 @@
 - **상태:** 두 카드에서 U-Boot 경유 부팅과 cmdline·장치 DT 노드 유지 확인(64GB v2026.10, Yocto 2024.01). 시리얼 콘솔·프롬프트 입력·Yocto 원복 실행은 미검증([11 6장](https://github.com/naktaa/bsp-study/blob/main/docs/learning/11-uboot-boot.md#6-트러블슈팅과-한계)).
 - **담당 파일:**
   - 64GB 수동: [boot.cmd](../uboot/boot.cmd), [Makefile](../uboot/Makefile), U-Boot 소스 `UBOOT_SRC`(기본 `out/u-boot`, v2026.10, Git 대상 아님)
-  - Yocto: [veda-devices.inc#L16](../yocto/meta-veda/conf/veda-devices.inc#L16) `RPI_USE_U_BOOT`, [rpi-u-boot-scr.bbappend](../yocto/meta-veda/recipes-bsp/rpi-u-boot-scr/rpi-u-boot-scr.bbappend), [boot.cmd.in](../yocto/meta-veda/recipes-bsp/rpi-u-boot-scr/files/boot.cmd.in)
+  - Yocto: [veda-devices.inc](/bsp/yocto/meta-veda/conf/veda-devices.inc) [L15](/bsp/yocto/meta-veda/conf/veda-devices.inc#L15) `RPI_USE_U_BOOT`, [rpi-u-boot-scr.bbappend](../yocto/meta-veda/recipes-bsp/rpi-u-boot-scr/rpi-u-boot-scr.bbappend), [boot.cmd.in](../yocto/meta-veda/recipes-bsp/rpi-u-boot-scr/files/boot.cmd.in)
 - **학습 문서:** [11 U-Boot](https://github.com/naktaa/bsp-study/blob/main/docs/learning/11-uboot-boot.md)
 
 ## 2. 구성
@@ -70,7 +70,7 @@ HDMI 배너만으로 판정하지 않는다. 18-2에서는 배너 문자열을 �
 
 | 계층 | 증상 | 먼저 확인 | 원인 | 조치 |
 | --- | --- | --- | --- | --- |
-| 2 부팅 | 64GB `kernel=u-boot.bin` 전환 후 부팅 초기에 "no match initramfs" 메시지, 이후 정상 부팅 | `config.txt`의 `auto_initramfs=1` | firmware가 `u-boot.bin`과 짝이 되는 initramfs 이름을 찾지 못함 | 조치 없음. U-Boot가 [boot.cmd#L8](../uboot/boot.cmd#L8)로 직접 올림([11 6-1](https://github.com/naktaa/bsp-study/blob/main/docs/learning/11-uboot-boot.md#6-1-firmware-단계의-no-match-initramfs-메시지)) |
+| 2 부팅 | 64GB `kernel=u-boot.bin` 전환 후 부팅 초기에 "no match initramfs" 메시지, 이후 정상 부팅 | `config.txt`의 `auto_initramfs=1` | firmware가 `u-boot.bin`과 짝이 되는 initramfs 이름을 찾지 못함 | 조치 없음. U-Boot가 [boot.cmd](/bsp/uboot/boot.cmd) [L8](/bsp/uboot/boot.cmd#L8)로 직접 올림([11 6-1](https://github.com/naktaa/bsp-study/blob/main/docs/learning/11-uboot-boot.md#6-1-firmware-단계의-no-match-initramfs-메시지)) |
 | 2 부팅 | U-Boot 단계에서 멈춤 | HDMI의 `Hit any key to stop autoboot` 이후 출력 | (겪지 않음) | [조치 절차: U-Boot 빼고 직접 부팅](#조치-절차-u-boot-빼고-직접-부팅) |
 
 ### 조치 절차: U-Boot 빼고 직접 부팅

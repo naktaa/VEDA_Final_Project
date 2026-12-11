@@ -68,6 +68,11 @@ target_include_directories(veda_motor_fw PRIVATE
 
 target_compile_definitions(veda_motor_fw PRIVATE STM32F103xB USE_HAL_DRIVER)
 
+# Debug 빌드에서만 시험용 명령(MP_TYPE_DEBUG_HANG)을 받는다. 릴리스 빌드는 알 수 없는 type으로 버린다.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+  target_compile_definitions(veda_motor_fw PRIVATE MOTOR_DEBUG_COMMANDS)
+endif()
+
 set(MCU_FLAGS -mcpu=cortex-m3 -mthumb)
 target_compile_options(veda_motor_fw PRIVATE
   ${MCU_FLAGS}

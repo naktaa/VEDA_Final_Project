@@ -114,6 +114,23 @@ static void test_empty_frame(void)
     CHECK(parser.frame.type == MP_TYPE_PING && parser.frame.len == 0);
 }
 
+/* README의 디버그 정지 시험 printf 바이트(\245\176\000\000\113)와 같아야 한다. */
+static void test_debug_hang_bytes(void)
+{
+    static const uint8_t expected[] = {0xA5, 0x7E, 0x00, 0x00, 0x4B};
+    struct mp_frame frame;
+    uint8_t buf[MP_FRAME_MAX];
+    size_t len;
+    size_t i;
+
+    mp_make_empty(&frame, MP_TYPE_DEBUG_HANG, 0);
+    len = mp_encode(&frame, buf, sizeof(buf));
+    CHECK(len == sizeof(expected));
+    for (i = 0; i < len && i < sizeof(expected); i++) {
+        CHECK(buf[i] == expected[i]);
+    }
+}
+
 static void test_resync_after_noise(void)
 {
     struct mp_frame frame;
@@ -174,6 +191,7 @@ int main(void)
     test_drive_clamp();
     test_status_round_trip();
     test_empty_frame();
+    test_debug_hang_bytes();
     test_resync_after_noise();
     test_bad_crc_and_len();
 

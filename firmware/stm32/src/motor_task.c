@@ -21,6 +21,14 @@ static MotorState s_state = {0, 0, 1};
 
 volatile uint32_t g_motor_alive;
 
+#ifdef MOTOR_DEBUG_COMMANDS
+static volatile uint8_t s_debug_hang;
+
+void motor_debug_hang(void) {
+    s_debug_hang = 1;
+}
+#endif
+
 static void motor_set(const MotorChannel* channel, int16_t value) {
     uint32_t magnitude = (uint32_t)(value < 0 ? -value : value);
     uint32_t duty = magnitude * (MOTOR_PWM_ARR + 1u) / 255u;
@@ -94,12 +102,22 @@ void motor_task(void* arg) {
         }
         now = osKernelGetTickCount();
 
+#ifdef MOTOR_DEBUG_COMMANDS
+        /* 모터를 먼저 세우고, 생존 카운터를 더 올리지 않는다. 감시 태스크가 IWDG 갱신을 멈춰 약 250ms 뒤 리셋된다. */
+        if (s_debug_hang) {
+            motor_apply(0, 0, 1);
+            for (;;) {
+                osDelay(1000);
+            }
+        }
+#endif
+
         if (xQueueReceive(s_command_queue, &command, 0) == pdPASS) {
             last_command = now;
             motor_apply(command.left, command.right, 0);
         }
         else if (!s_state.idle_stop && now - last_command >= MOTOR_CMD_TIMEOUT_MS) {
-            /* 링크가 끊긴 것으로 보고 다시 PING부터 받는다. Pi는 READY가 꺼진 STATUS를 보고 명령을 0으로 되돌린다. */
+            /* 링크가 끊긴 것으로 보고 다시 PING부터 받는다. Pi는 READY 상실을 tank에 넘겨 모든 입력원을 멈춘다. */
             motor_apply(0, 0, 1);
             link_drop_ready();
         }

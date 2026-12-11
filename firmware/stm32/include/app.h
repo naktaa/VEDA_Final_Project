@@ -44,6 +44,10 @@ extern uint8_t g_iwdg_reset;
 void motor_init(void);
 void motor_post_command(int16_t left, int16_t right);
 void motor_get_state(MotorState* out);
+#ifdef MOTOR_DEBUG_COMMANDS
+/* Debug 빌드 전용: 모터를 세운 뒤 모터 태스크를 멈춰 IWDG 리셋을 일으킨다. */
+void motor_debug_hang(void);
+#endif
 
 /* 무명령 정지 때 모터 태스크가 부른다. 다음 PING까지 DRIVE를 따르지 않는다. */
 void link_drop_ready(void);

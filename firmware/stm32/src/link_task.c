@@ -99,6 +99,11 @@ static void handle_frame(const struct mp_frame* frame) {
     case MP_TYPE_STOP:
         motor_post_command(0, 0);
         break;
+#ifdef MOTOR_DEBUG_COMMANDS
+    case MP_TYPE_DEBUG_HANG:
+        motor_debug_hang();
+        break;
+#endif
     default:
         count_error();
         break;

@@ -2,7 +2,7 @@
 
 bsp-study `docs/bringup.md`의 핀 연결표를 옮겼다. ●·○ 표시와 "사용자 확인" 기록은 bsp-study 보드 기준이다.
 
-## tank 모터 배선: STM32 (실구동 미검증)
+## tank 모터 배선: STM32
 
 모터 PWM·방향은 NUCLEO-F103RB가 구동하고, Pi는 UART로 명령만 보낸다([firmware/stm32](../../firmware/stm32/README.md)). 코드와 이 표만 바꿨고 모터를 실제로 돌려 확인하지 않았다. 배선을 바꿀 때는 전원을 분리한다.
 

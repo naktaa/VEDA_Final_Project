@@ -21,9 +21,9 @@
 | 커널 config | `CONFIG_IIO=m`(기본 config) | 기본 config 그대로 |
 | 사용자 인터페이스 | `/sys/bus/iio/devices/iio:deviceN`(name `mpu6050-iio-study`), `/dev/iio:deviceN` | 같음 |
 
-- compatible은 `nakta,mpu6050-iio-study`([L392](../drivers/mpu6050_iio/mpu6050_iio.c#L392))이다. 업스트림 `inv_mpu6050`(`invensense,mpu6050`)은 Yocto 이미지에 있지만 0x68에 붙지 않는다.
+- compatible은 `nakta,mpu6050-iio-study`([mpu6050_iio.c](/bsp/drivers/mpu6050_iio/mpu6050_iio.c) [L391-394](/bsp/drivers/mpu6050_iio/mpu6050_iio.c#L391))이다. 업스트림 `inv_mpu6050`(`invensense,mpu6050`)은 Yocto 이미지에 있지만 0x68에 붙지 않는다.
 - 같은 0x68에는 드라이버 하나만 붙인다. misc(`mpu6050-study`), IIO(`mpu6050-iio-study`), mainline(`inv-mpu6050-i2c`) 중 하나를 내린 뒤 다른 것을 올린다.
-- 고정 설정: 100Hz(`SMPLRT_DIV=9`), ±2g, ±250°/s([init L233](../drivers/mpu6050_iio/mpu6050_iio.c#L233)).
+- 고정 설정: 100Hz(`SMPLRT_DIV=9`), ±2g, ±250°/s(`mpu6050_init_sensor()` [L233-273](/bsp/drivers/mpu6050_iio/mpu6050_iio.c#L233)).
 
 ## 3. 빌드·배포
 - **64GB 카드:** WSL에서 6.18 빌드 트리(`KDIR`, [kernel](kernel.md))로 빌드한 뒤 scp. 의존 모듈을 먼저 올린다.
@@ -62,9 +62,9 @@ bitbake mpu6050-iio && bitbake veda-image
 | 하고 싶은 일 | 고칠 파일 | 같이 맞출 것 | 확인 |
 | --- | --- | --- | --- |
 | 드라이버 로직 수정 | `bsp/drivers/mpu6050_iio/mpu6050_iio.c` 한 곳(Yocto 레시피가 같은 파일을 가져감) | 6.18에만 있는 API를 새로 쓰면 `mpu6050_compat.h`에 6.6 대체를 추가 | WSL `make W=1`과 `bitbake mpu6050-iio` 둘 다 경고 0, 두 카드 `devcheck imu` |
-| 샘플링 주기·범위 변경 | [init L233](../drivers/mpu6050_iio/mpu6050_iio.c#L233)의 `SMPLRT_DIV`·`GYRO_CONFIG`·`ACCEL_CONFIG` | scale 상수([L40](../drivers/mpu6050_iio/mpu6050_iio.c#L40)), 앱은 sysfs scale을 읽으므로 수정 불필요 | `in_*_scale` 값, `devcheck imu`의 `dt_avg_ms` |
+| 샘플링 주기·범위 변경 | `mpu6050_init_sensor()`([L233-273](/bsp/drivers/mpu6050_iio/mpu6050_iio.c#L233))의 `SMPLRT_DIV`·`GYRO_CONFIG`·`ACCEL_CONFIG` | scale 상수([L39-41](/bsp/drivers/mpu6050_iio/mpu6050_iio.c#L39)), 앱은 sysfs scale을 읽으므로 수정 불필요 | `in_*_scale` 값, `devcheck imu`의 `dt_avg_ms` |
 | INT 핀 변경 | overlay의 `pins = "gpio17"`와 `interrupts = <17 4>` | [bringup](wiring.md#gy-521-배선) 배선 표, 다른 장치 핀 충돌([40핀](wiring.md#40핀-한눈에-보기)) | `/proc/interrupts`의 GPIO 번호 |
-| compatible 변경 | 드라이버 of_match([L392](../drivers/mpu6050_iio/mpu6050_iio.c#L392))와 overlay `compatible` | Yocto 자동 적재는 modalias로 하므로 둘이 같아야 함 | `readlink .../1-0068/driver` |
+| compatible 변경 | 드라이버 of_match([L391-394](/bsp/drivers/mpu6050_iio/mpu6050_iio.c#L391))와 overlay `compatible` | Yocto 자동 적재는 modalias로 하므로 둘이 같아야 함 | `readlink .../1-0068/driver` |
 | mainline `inv_mpu6050`로 비교(64GB) | `config.txt`에 `dtoverlay=i2c-sensor,mpu6050,int_pin=17` | 학습용 overlay·모듈을 먼저 내림, 실행 중 `dtoverlay` 대신 부팅 때 적용 | driver `inv-mpu6050-i2c`, `buffer/` 생성 ([09 5-7](https://github.com/naktaa/bsp-study/blob/main/docs/learning/09-iio-direct.md#5-7-mainline-inv_mpu6050로-같은-센서-읽기)) |
 
 Yocto 카드에서 mainline으로 바꾸는 것은 해 보지 않았다.
@@ -110,7 +110,7 @@ od -An -tx1 /sys/bus/i2c/devices/1-0068/of_node/interrupt-parent   # 재부팅 �
 
 **점검 포인트**
 - `devcheck imu`가 `capture/restore (buffer must be idle)`로 FAIL이면 다른 앱이 버퍼를 쓰고 있거나, 강제 종료된 앱이 `buffer/enable`을 1로 남긴 것이다. 앱을 끝내고 0을 쓴다.
-- 수집 중 `in_*_raw`를 읽으면 `Device or resource busy`가 나오도록 만들었다(`iio_device_claim_direct`, [L102](../drivers/mpu6050_iio/mpu6050_iio.c#L102)). 버퍼가 꺼진 뒤 다시 읽는다.
+- 수집 중 `in_*_raw`를 읽으면 `Device or resource busy`가 나오도록 만들었다(`iio_device_claim_direct`, [mpu6050_iio.c](/bsp/drivers/mpu6050_iio/mpu6050_iio.c) [L102-103](/bsp/drivers/mpu6050_iio/mpu6050_iio.c#L102)). 버퍼가 꺼진 뒤 다시 읽는다.
 - `1-0068`이 없으면 overlay 적용 여부(64GB `dtoverlay -l`, Yocto는 `/boot/config.txt`)와 `/proc/device-tree/soc/i2c@7e804000/mpu6050@68` 노드부터 본다.
 
 ## 7. 알려진 제한

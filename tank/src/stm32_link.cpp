@@ -12,6 +12,8 @@ namespace {
 
 constexpr auto kSendPeriod = std::chrono::milliseconds(20);
 constexpr auto kStatusTimeout = std::chrono::milliseconds(500);
+// tank tick 스레드가 20ms마다 set_drive를 부른다. 이보다 오래 없으면 Pi 쪽이 멈춘 것으로 본다.
+constexpr auto kDriveStaleTimeout = std::chrono::milliseconds(200);
 
 void set_error(std::string* error, const std::string& message) {
     if (error) {
@@ -66,6 +68,9 @@ bool Stm32Link::open(const std::string& device, std::string* error) {
     last_flags_ = 0xFF;
     last_left_ = 0;
     last_right_ = 0;
+    last_set_drive_ = 0;
+    ready_lost_ = false;
+    drive_stale_ = false;
 
     running_ = true;
     thread_ = std::thread(&Stm32Link::run, this);
@@ -93,11 +98,24 @@ void Stm32Link::close() {
 void Stm32Link::set_drive(int left, int right) {
     left_ = left;
     right_ = right;
+    last_set_drive_ = Clock::now().time_since_epoch().count();
 }
 
 bool Stm32Link::is_ready() const {
     std::lock_guard<std::mutex> lock(status_mutex_);
     return stm32_ready_ && Clock::now() - last_status_ < kStatusTimeout;
+}
+
+bool Stm32Link::take_ready_loss() {
+    if (!ready_lost_) {
+        return false;
+    }
+
+    // 표시를 지우기 전에 명령부터 0으로 만든다. 반대 순서면 송신 스레드가 옛 명령을 한 번 보낼 틈이 생긴다.
+    left_ = 0;
+    right_ = 0;
+    ready_lost_ = false;
+    return true;
 }
 
 bool Stm32Link::send(const mp_frame& frame) {
@@ -142,10 +160,9 @@ void Stm32Link::handle_status(const mp_status& status) {
         last_status_ = Clock::now();
     }
 
-    // STM32가 리셋되거나 무명령 정지로 READY를 내렸다. 다시 READY가 돼도 마지막 주행 명령을 이어 보내지 않는다.
+    // STM32가 리셋되거나 무명령 정지로 READY를 내렸다. tank가 take_ready_loss()로 가져갈 때까지 STOP만 보낸다.
     if (was_ready && !ready) {
-        left_ = 0;
-        right_ = 0;
+        ready_lost_ = true;
     }
 
     if (status.flags != last_flags_ || status.left != last_left_ || status.right != last_right_) {
@@ -177,7 +194,20 @@ void Stm32Link::run() {
         }
         // STM32가 막 켜졌거나 IWDG로 리셋되면 READY가 꺼진다. 그때는 PING부터 다시 보낸다.
         if (ready) {
-            mp_make_drive(&frame, seq_++, static_cast<int16_t>(left_.load()), static_cast<int16_t>(right_.load()));
+            const auto last_set = Clock::time_point(Clock::duration(last_set_drive_.load()));
+            const bool stale = Clock::now() - last_set > kDriveStaleTimeout;
+            if (stale != drive_stale_) {
+                std::fprintf(stderr,
+                             stale ? "[STM32] no drive update for >200ms; sending STOP\n"
+                                   : "[STM32] drive updates resumed\n");
+                drive_stale_ = stale;
+            }
+            if (stale || ready_lost_) {
+                mp_make_empty(&frame, MP_TYPE_STOP, seq_++);
+            }
+            else {
+                mp_make_drive(&frame, seq_++, static_cast<int16_t>(left_.load()), static_cast<int16_t>(right_.load()));
+            }
         }
         else {
             mp_make_empty(&frame, MP_TYPE_PING, seq_++);

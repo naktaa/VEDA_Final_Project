@@ -57,6 +57,21 @@ Raspberry Pi Imager → "Use custom" → **32GB 카드**(64GB 카드 아님) →
 | 네트워크 | 노트북 `ssh yocto` | 비밀번호 없이 root 접속 |
 | 장치 | `[Yocto] devcheck all` | 6개 PASS |
 
+### 이미지에 들어간 장치와 상태
+모두 부팅 때 `config.txt`의 overlay가 DT 노드를 만들고, udev가 compatible modalias로 모듈을 올린다. 앱에서 쓰는 법은 [interfaces](interfaces.md)에 있다.
+
+| 장치 | 모듈(패키지) / overlay | 확인 |
+| --- | --- | --- |
+| IMU | `mpu6050-iio`(직접 작성) / `mpu6050-iio` | bsp-study PASS. 이 레포는 TASK-001 사용자 보고(출력 미첨부) |
+| 카메라 | `imx219-study`(직접 작성) / `imx219-study` | bsp-study PASS |
+| 마이크 | `inmp441-codec`(직접 작성) / `inmp441-study` | bsp-study PASS |
+| PCA9685 | 업스트림 `pwm-pca9685`(`kernel-modules`) / `i2c-pwm-pca9685a,addr=0x40` | bsp-study PASS. 이 레포는 TASK-001 사용자 보고(출력 미첨부) |
+| 초음파 | 업스트림 `srf04`(`veda.cfg`의 `CONFIG_SRF04=m`) / `srf04` | bsp-study PASS |
+| 모터 링크 | `stm32-motor`(직접 작성) / `disable-bt` 다음 `stm32-motor` | 레시피·모듈 컴파일만 직접 확인. 이미지 빌드·보드 확인은 사용자 판단으로 완료 처리(출력 미첨부). 모터 실구동 미검증 |
+
+- 그 밖에 들어간 것: `devcheck`, libcamera·rpicam-apps·GStreamer, Wi-Fi, dropbear SSH.
+- 들어가지 않은 것: tank 앱(따로 빌드해 복사), `arecord`, i2c-tools, STM32 펌웨어(ST-Link로 따로 플래시, [firmware/stm32](../../firmware/stm32/README.md)).
+
 ## 5. 변경 가이드
 | 하고 싶은 일 | 고칠 파일 | 같이 맞출 것 | 확인 |
 | --- | --- | --- | --- |

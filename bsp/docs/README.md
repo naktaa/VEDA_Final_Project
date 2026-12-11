@@ -43,8 +43,10 @@ FAIL이 난 장치의 컴포넌트 문서 4장으로 가서 계층별 확인을 
 | [imu](imu.md) | MPU6050 | misc·IIO 드라이버 | [06](https://github.com/naktaa/bsp-study/blob/main/docs/learning/06-mpu6050.md), [09](https://github.com/naktaa/bsp-study/blob/main/docs/learning/09-iio-direct.md) |
 | [camera](camera.md) | IMX219 + unicam + libcamera | 센서 드라이버 `imx219_study`, V4L2 앱 | [13](https://github.com/naktaa/bsp-study/blob/main/docs/learning/13-camera.md) |
 | [mic](mic.md) | INMP441 | 코덱 드라이버, overlay, 캡처 앱 | [14](https://github.com/naktaa/bsp-study/blob/main/docs/learning/14-mic.md) |
-| [pwm](pwm.md) | PCA9685, 모터 PWM | 비교용 provider | [15](https://github.com/naktaa/bsp-study/blob/main/docs/learning/15-pca9685.md), [18](https://github.com/naktaa/bsp-study/blob/main/docs/learning/18-integration.md) |
+| [pwm](pwm.md) | PCA9685(팬·틸트 서보) | 비교용 provider | [15](https://github.com/naktaa/bsp-study/blob/main/docs/learning/15-pca9685.md), [18](https://github.com/naktaa/bsp-study/blob/main/docs/learning/18-integration.md) |
 | [motor](motor.md) | STM32 모터 링크(PL011 serdev) | serdev 드라이버 `stm32_motor`, overlay | 없음(VEDA TASK-003) |
 | [ultrasonic](ultrasonic.md) | HC-SR04 | overlay | [16](https://github.com/naktaa/bsp-study/blob/main/docs/learning/16-ultrasonic.md) |
 
-새 문서는 [_template.md](_template.md) 형식으로 쓴다.
+앱에서 장치를 쓰는 법(경로·단위·주기·오류·필요 설정)은 장치별로 [interfaces](interfaces.md)에 모았다. 이미지에 무엇이 들어 있고 어디까지 확인했는지는 [yocto 4장](yocto.md#이미지에-들어간-장치와-상태)에 있다.
+
+새 운영 문서는 [_template.md](_template.md), 인터페이스 절은 [_interface-template.md](_interface-template.md) 형식으로 쓴다.

@@ -20,10 +20,10 @@
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
-#include <termios.h>
 #include <unistd.h>
 
 #include "motor_proto.h"
+#include "stm32_motor_uapi.h"
 
 static int read_attribute(const char *directory, const char *attribute, char value[64])
 {
@@ -327,72 +327,39 @@ out:
 		      "readback OK; disabled/unexported");
 }
 
-/* STM32에 PING을 보내 같은 seq의 STATUS(READY)가 돌아오는지 본다. 모터 명령은 보내지 않는다. */
-static int check_uart(void)
+/*
+ * /dev/stm32_motor 상태를 읽어 1초 안에 READY가 되는지 본다. 모터 명령은 쓰지 않는다.
+ * PING·keepalive는 드라이버가 보내므로 여기서는 읽기만 한다. tank가 열고 있으면 open이 EBUSY다.
+ */
+static int check_motor(void)
 {
-	const uint8_t seq = 0x5a;
-	struct mp_frame frame;
-	struct mp_parser parser;
-	struct mp_status status;
-	struct termios tio;
-	struct pollfd pfd;
-	uint8_t buf[64];
-	size_t len;
-	ssize_t i, n;
-	int fd, ret = -ETIMEDOUT;
+	struct stm32_motor_state state;
+	bool have_state = false;
+	int fd, tries, ret = -ETIMEDOUT;
 
-	fd = open("/dev/serial0", O_RDWR | O_NOCTTY | O_CLOEXEC);
+	fd = open(STM32_MOTOR_DEVICE, O_RDONLY | O_CLOEXEC);
 	if (fd < 0)
-		return report("uart", -errno, "open /dev/serial0 (enable_uart=1, disable-bt)");
+		return report("motor", -errno, "open " STM32_MOTOR_DEVICE " (dtoverlay=stm32-motor, stop tank first)");
 
-	if (tcgetattr(fd, &tio)) {
-		ret = -errno;
-		goto out;
-	}
-	cfmakeraw(&tio);
-	tio.c_cflag |= CLOCAL | CREAD;
-	cfsetispeed(&tio, B115200);
-	cfsetospeed(&tio, B115200);
-	if (tcsetattr(fd, TCSANOW, &tio)) {
-		ret = -errno;
-		goto out;
-	}
-	tcflush(fd, TCIOFLUSH);
-
-	mp_make_empty(&frame, MP_TYPE_PING, seq);
-	len = mp_encode(&frame, buf, sizeof(buf));
-	if (write(fd, buf, len) != (ssize_t)len) {
-		ret = -EIO;
-		goto out;
-	}
-
-	mp_parser_reset(&parser);
-	pfd.fd = fd;
-	pfd.events = POLLIN;
-	while (poll(&pfd, 1, 200) > 0) {
-		n = read(fd, buf, sizeof(buf));
-		if (n <= 0)
+	for (tries = 0; tries < 20; tries++) {
+		if (read(fd, &state, sizeof(state)) != (ssize_t)sizeof(state)) {
+			ret = -EIO;
 			break;
-
-		for (i = 0; i < n; i++) {
-			if (mp_parser_feed(&parser, buf[i]) != MP_FEED_FRAME ||
-			    mp_read_status(&parser.frame, &status) || parser.frame.seq != seq)
-				continue;
-
-			printf("uart: flags=0x%02x ready=%d idle_stop=%d iwdg_reset=%d L=%d R=%d rx_errors=%u\n",
-			       status.flags, !!(status.flags & MP_STATUS_READY),
-			       !!(status.flags & MP_STATUS_IDLE_STOP),
-			       !!(status.flags & MP_STATUS_IWDG_RESET),
-			       status.left, status.right, status.rx_errors);
-			ret = (status.flags & MP_STATUS_READY) ? 0 : -EPROTO;
-			goto out;
 		}
-	}
 
-out:
+		have_state = true;
+		if (state.ready) {
+			ret = 0;
+			break;
+		}
+		usleep(50000);
+	}
+	if (have_state)
+		printf("motor: flags=0x%02x ready=%d idle_stop=%d iwdg_reset=%d L=%d R=%d rx_errors=%u\n",
+		       state.flags, state.ready, !!(state.flags & MP_STATUS_IDLE_STOP),
+		       !!(state.flags & MP_STATUS_IWDG_RESET), state.left, state.right, state.rx_errors);
 	close(fd);
-	return report("uart", ret, ret ? "PING -> STATUS(READY) within 200ms (stop tank first)" :
-		      "STM32 answered PING");
+	return report("motor", ret, ret ? "STM32 READY within 1s via driver" : "STM32 link READY");
 }
 
 static int check_sonar(void)
@@ -615,7 +582,7 @@ out:
 
 int main(int argc, char **argv)
 {
-	const char * const commands[] = { "imu", "pca", "cam", "mic", "sonar", "uart" };
+	const char * const commands[] = { "imu", "pca", "cam", "mic", "sonar", "motor" };
 	size_t i;
 	int status = 0;
 	bool all;
@@ -641,11 +608,11 @@ int main(int argc, char **argv)
 		status |= check_mic();
 	if (all || !strcmp(argv[1], "sonar"))
 		status |= check_sonar();
-	if (all || !strcmp(argv[1], "uart"))
-		status |= check_uart();
+	if (all || !strcmp(argv[1], "motor"))
+		status |= check_motor();
 
 	return status;
 usage:
-	fprintf(stderr, "usage: %s all|imu|pca|cam|mic|sonar|uart\n", argv[0]);
+	fprintf(stderr, "usage: %s all|imu|pca|cam|mic|sonar|motor\n", argv[0]);
 	return 1;
 }

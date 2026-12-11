@@ -68,4 +68,4 @@ IMU·PTZ·모터는 커널 드라이버를 거쳐 접근합니다. 필요한 ove
 
 - IMU: `[imu] backend=i2cdev`(기본, `/dev/i2c-1` 500Hz) 또는 `backend=iio`(`mpu6050_iio` 드라이버, 100Hz)
 - PTZ: PCA9685 pwmchip sysfs(`[ptz] pwm_chip`, `dtoverlay=i2c-pwm-pca9685a,addr=0x40` 필요)
-- 모터: NUCLEO-F103RB가 PWM·방향을 구동하고 tank는 `/dev/serial0`(GPIO14/15, 115200)로 50Hz 명령을 보냅니다([firmware/stm32](../firmware/stm32/README.md)). STM32가 응답하지 않으면 상태가 `motor_unavailable`입니다.
+- 모터: NUCLEO-F103RB가 PWM·방향을 구동합니다([firmware/stm32](../firmware/stm32/README.md)). tank는 커널 드라이버 장치 `/dev/stm32_motor`에 좌·우 값만 쓰고, 50Hz 프레임·keepalive는 드라이버가 보냅니다([bsp/docs/motor.md](../bsp/docs/motor.md)). 장치가 없거나 STM32가 응답하지 않으면 상태가 `motor_unavailable`입니다. 실구동 미검증입니다.

@@ -22,12 +22,12 @@
 - 실행 위치는 명령 블록 첫 줄에 `# [WSL]`·`# [Pi]`(64GB 카드)·`# [Yocto]`(Yocto 카드)로 적는다.
 
 ## 한 번에 확인: devcheck
-[devcheck.c](../apps/devcheck/devcheck.c)는 6개 장치를 sysfs·IIO·ALSA·PWM·rpicam·UART(STM32 PING)로 읽어 PASS/FAIL을 낸다. 장치 번호를 고정하지 않고 이름으로 찾으므로 두 카드에서 같은 명령을 쓴다.
+[devcheck.c](../apps/devcheck/devcheck.c)는 6개 장치를 sysfs·IIO·ALSA·PWM·rpicam·`/dev/stm32_motor`(STM32 READY)로 읽어 PASS/FAIL을 낸다. 장치 번호를 고정하지 않고 이름으로 찾으므로 두 카드에서 같은 명령을 쓴다.
 
 ```bash
 # [Yocto] root — 이미지에 설치됨
 devcheck all                 # 6개 PASS, 종료 코드 0
-devcheck imu                 # 하나만: imu|pca|cam|mic|sonar|uart (uart는 tank를 끈 상태에서)
+devcheck imu                 # 하나만: imu|pca|cam|mic|sonar|motor (motor는 tank를 끈 상태에서)
 # [Pi] 64GB 카드 — WSL에서 make -C bsp/apps/devcheck deploy
 sudo ~/bsp/apps/devcheck all
 ```
@@ -44,6 +44,7 @@ FAIL이 난 장치의 컴포넌트 문서 4장으로 가서 계층별 확인을 
 | [camera](camera.md) | IMX219 + unicam + libcamera | 센서 드라이버 `imx219_study`, V4L2 앱 | [13](https://github.com/naktaa/bsp-study/blob/main/docs/learning/13-camera.md) |
 | [mic](mic.md) | INMP441 | 코덱 드라이버, overlay, 캡처 앱 | [14](https://github.com/naktaa/bsp-study/blob/main/docs/learning/14-mic.md) |
 | [pwm](pwm.md) | PCA9685, 모터 PWM | 비교용 provider | [15](https://github.com/naktaa/bsp-study/blob/main/docs/learning/15-pca9685.md), [18](https://github.com/naktaa/bsp-study/blob/main/docs/learning/18-integration.md) |
+| [motor](motor.md) | STM32 모터 링크(PL011 serdev) | serdev 드라이버 `stm32_motor`, overlay | 없음(VEDA TASK-003) |
 | [ultrasonic](ultrasonic.md) | HC-SR04 | overlay | [16](https://github.com/naktaa/bsp-study/blob/main/docs/learning/16-ultrasonic.md) |
 
 새 문서는 [_template.md](_template.md) 형식으로 쓴다.

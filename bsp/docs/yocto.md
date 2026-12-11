@@ -13,8 +13,8 @@
 | --- | --- |
 | `conf/templates/veda/local.conf.sample` | `MACHINE = "raspberrypi4-64"`, `DL_DIR`·`SSTATE_DIR`(`~/yocto` 아래), `require conf/veda-devices.inc`, `include wifi-secret.conf` |
 | `conf/veda-devices.inc` | overlay 목록(`RPI_KERNEL_DEVICETREE_OVERLAYS`), `config.txt` 줄(`RPI_EXTRA_CONFIG`), `ENABLE_I2C`, `i2c-dev` 자동 적재, `RPI_USE_U_BOOT` |
-| `recipes-kernel/linux/linux-raspberrypi_%.bbappend` | config 조각 `veda.cfg`(`CONFIG_SRF04=m`), 직접 작성 overlay `.dts` 4개를 커널 트리에 복사 |
-| `recipes-kernel/{mpu6050-iio,inmp441-codec,imx219-study}` | `inherit module`로 외부 모듈 빌드·설치 |
+| `recipes-kernel/linux/linux-raspberrypi_%.bbappend` | config 조각 `veda.cfg`(`CONFIG_SRF04=m`), 직접 작성 overlay `.dts` 5개를 커널 트리에 복사 |
+| `recipes-kernel/{mpu6050-iio,inmp441-codec,imx219-study,stm32-motor}` | `inherit module`로 외부 모듈 빌드·설치 |
 | `recipes-bsp/rpi-u-boot-scr` | `saveenv`를 뺀 `boot.cmd.in` |
 | `recipes-multimedia/libcamera` | `PACKAGECONFIG:append = " gst"` |
 | `recipes-apps/devcheck` | 확인 앱 |
@@ -51,7 +51,7 @@ Raspberry Pi Imager → "Use custom" → **32GB 카드**(64GB 카드 아님) →
 | 확인 | 명령 | 정상 결과 |
 | --- | --- | --- |
 | 빌드 변수 | `bitbake -e veda-image \| grep -E '^(RPI_USE_U_BOOT\|IMAGE_BOOT_FILES)='` | `"1"`, 끝에 `Image u-boot.bin;kernel8.img boot.scr` |
-| `config.txt` | `grep -nE 'dtoverlay\|enable_uart' tmp/deploy/images/raspberrypi4-64/bootfiles/config.txt` | 장치 overlay 6줄(`mpu6050-iio`·`i2c-pwm-pca9685a`·`inmp441-study`·`srf04`·`disable-bt`·`imx219-study`)과 `enable_uart=1`. `cmdline.txt`에 `console=serial0`이 없어야 함(STM32 UART) |
+| `config.txt` | `grep -nE 'dtoverlay\|enable_uart' tmp/deploy/images/raspberrypi4-64/bootfiles/config.txt` | 장치 overlay 7줄(`mpu6050-iio`·`i2c-pwm-pca9685a`·`inmp441-study`·`srf04`·`disable-bt`·`imx219-study`·`stm32-motor`)과 `enable_uart=1`. `cmdline.txt`에 `console=serial0`이 없어야 함(STM32 UART) |
 | 모듈 패키지 | `oe-pkgdata-util list-pkg-files mpu6050-iio` | `/lib/modules/6.6.63-v8/updates/*.ko.xz` |
 | 부팅 | `[Yocto] uname -r` | `6.6.63-v8` |
 | 네트워크 | 노트북 `ssh yocto` | 비밀번호 없이 root 접속 |

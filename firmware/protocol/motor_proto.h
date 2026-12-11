@@ -5,11 +5,15 @@
  * Pi ↔ STM32 모터 프레임: SOF(0xA5), type, seq, len, payload[len], crc8
  * crc8은 poly 0x07, init 0x00이고 type부터 payload 끝까지 계산한다.
  * 다중 바이트 값은 little-endian이다.
- * libc 함수를 쓰지 않으므로 STM32와 Linux 사용자 공간에서 같이 빌드한다.
+ * libc 함수를 쓰지 않으므로 STM32·Linux 사용자 공간·커널 모듈(bsp/drivers/stm32_motor)에서 같이 빌드한다.
  */
 
+#ifdef __KERNEL__
+#include <linux/types.h>
+#else
 #include <stddef.h>
 #include <stdint.h>
+#endif
 
 #ifdef __cplusplus
 extern "C" {

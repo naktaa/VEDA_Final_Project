@@ -1,6 +1,6 @@
 # PWM: PCA9685(팬·틸트 서보)와 SoC 내장 모터 PWM
 
-> tank 모터는 이제 STM32가 구동한다([firmware/stm32](../../firmware/stm32/README.md)). 아래의 SoC 내장 모터 PWM(GPIO12/13, `pwm-2chan`) 내용은 bsp-study 17·18단계 기록이며, 이 레포의 `config.txt`·Yocto 설정에서는 뺐다. `devcheck pwm` 항목도 `devcheck uart`로 바뀌었다.
+> tank 모터는 이제 STM32가 구동한다([firmware/stm32](../../firmware/stm32/README.md)). 아래의 SoC 내장 모터 PWM(GPIO12/13, `pwm-2chan`) 내용은 bsp-study 17·18단계 기록이며, 이 레포의 `config.txt`·Yocto 설정에서는 뺐다. `devcheck pwm` 항목도 `devcheck uart`를 거쳐 `devcheck motor`로 바뀌었다.
 
 ## 1. 요약
 - **역할:**

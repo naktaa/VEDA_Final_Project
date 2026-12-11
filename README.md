@@ -20,11 +20,11 @@ VEDA_Final_Project/
 ## 모듈
 
 - `server/`: CCTV RTSP를 읽어 pose와 map/homography MQTT를 발행하는 중앙 서버
-- `tank/`: 라즈베리파이 RC 탱크 런타임, 하이브리드 EIS, RTSP, tiltVR HTTP 서버
+- `tank/`: 라즈베리파이 RC 탱크 런타임, 하이브리드 EIS, RTSP, tiltVR HTTP 서버. 모터 명령은 `/dev/stm32_motor`로 STM32에 보냄
 - `ruview/`: ESP32-S3 기반 RuView 펌웨어 프로젝트
 - `qt/`: Windows Qt 관제 클라이언트
-- `bsp/`: 라즈베리파이 4 커널 드라이버·Device Tree overlay·U-Boot·Yocto 레이어 (tank 보드)
-- `firmware/`: tank 모터를 구동하는 STM32(NUCLEO-F103RB) 펌웨어와 Pi↔STM32 UART 프레임 모듈
+- `bsp/`: 라즈베리파이 4 커널 드라이버(STM32 모터 serdev 포함)·Device Tree overlay·U-Boot·Yocto 레이어 (tank 보드)
+- `firmware/`: tank 모터를 구동하는 STM32(NUCLEO-F103RB) 펌웨어와 Pi↔STM32 UART 프레임 모듈(`firmware/protocol`, Pi 쪽은 bsp `stm32_motor` 드라이버가 사용). 모터 실구동 미검증
 
 ## 빌드 진입점
 
@@ -58,6 +58,25 @@ cmake --build build/qt --config Release
 idf.py -C ruview build
 ```
 
+### BSP (커널 모듈·overlay)
+
+```bash
+make -C bsp KDIR=~/bspworkspace/bsp-study/out/kernel-rpi4
+```
+
+Yocto 이미지(`veda-image`)는 [bsp/docs/yocto.md](bsp/docs/yocto.md)를 봅니다.
+
+### STM32 펌웨어
+
+```bash
+cmake -S firmware/stm32 -B build/stm32 \
+    -DCMAKE_TOOLCHAIN_FILE=firmware/stm32/cmake/arm-none-eabi.cmake \
+    -DSTM32CUBE_F1_DIR=$HOME/STM32CubeF1
+cmake --build build/stm32
+```
+
+툴체인과 STM32CubeF1 준비는 [firmware/stm32/README.md](firmware/stm32/README.md)를 봅니다.
+
 ## 문서
 
 - [전체 구조](docs/architecture.md)
@@ -71,5 +90,5 @@ idf.py -C ruview build
 - [tank/README.md](tank/README.md)
 - [qt/README.md](qt/README.md)
 - [ruview/README.md](ruview/README.md)
-- [bsp/README.md](bsp/README.md)
+- [bsp/README.md](bsp/README.md), 모터 링크 [bsp/docs/motor.md](bsp/docs/motor.md)
 - [firmware/stm32/README.md](firmware/stm32/README.md)

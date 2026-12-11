@@ -21,6 +21,7 @@ IMAGE_INSTALL:append = " \
     mpu6050-iio \
     inmp441-codec \
     imx219-study \
+    stm32-motor \
     devcheck \
     libcamera \
     libcamera-apps \

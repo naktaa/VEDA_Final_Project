@@ -2,7 +2,7 @@
 
 bsp-study `docs/bringup.md`의 핀 연결표를 옮겼다. ●·○ 표시와 "사용자 확인" 기록은 bsp-study 보드 기준이다.
 
-## tank 모터 배선: STM32
+## tank 모터 배선: STM32 (실구동 미검증)
 
 모터 PWM·방향은 NUCLEO-F103RB가 구동하고, Pi는 UART로 명령만 보낸다([firmware/stm32](../../firmware/stm32/README.md)). 코드와 이 표만 바꿨고 모터를 실제로 돌려 확인하지 않았다. 배선을 바꿀 때는 전원을 분리한다.
 
@@ -20,7 +20,7 @@ bsp-study `docs/bringup.md`의 핀 연결표를 옮겼다. ●·○ 표시와 "�
 | R_IN1 / R_IN2 | PB14 / PB15 (CN10 morpho) | 같음 |
 
 - EN 풀다운은 STM32가 리셋·플래시 중이라 PA6/PA7이 입력(플로팅)일 때 모터가 돌지 않게 한다.
-- `config.txt`에 `enable_uart=1`, `dtoverlay=disable-bt`가 있어야 하고 시리얼 콘솔은 꺼야 한다([config.txt.example](../overlays/config.txt.example)).
+- `config.txt`에 `enable_uart=1`, `dtoverlay=disable-bt`, `dtoverlay=stm32-motor`(이 순서)가 있어야 하고 시리얼 콘솔은 꺼야 한다([config.txt.example](../overlays/config.txt.example), [motor](motor.md)).
 - 이전 배치: VEDA 원래 배선(EN GPIO18/19, IN GPIO20/16/26/13)은 마이크 I2S와 겹쳤다. 그 뒤 Pi 직접 구동(EN GPIO12/13, IN GPIO5/6/16/26)으로 옮겼다가 STM32로 바꿨다. 지금 Pi 모터 핀은 쓰지 않는다.
 
 ## 모듈과 핀 연결표

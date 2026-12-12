@@ -1,5 +1,6 @@
 #include "app.h"
 #include "cmsis_os2.h"
+#include "iwdg.h"
 
 /*
  * 통신·모터 태스크의 생존 카운터가 지난 확인 뒤 둘 다 늘었을 때만 IWDG를 갱신한다.
@@ -24,7 +25,7 @@ void watchdog_task(void* arg) {
         motor = g_motor_alive;
 
         if (link != last_link && motor != last_motor) {
-            HAL_IWDG_Refresh(&g_iwdg);
+            HAL_IWDG_Refresh(&hiwdg);
         }
         last_link = link;
         last_motor = motor;

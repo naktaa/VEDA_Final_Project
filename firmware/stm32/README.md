@@ -2,6 +2,8 @@
 
 tank의 좌·우 모터를 NUCLEO-F103RB가 구동합니다. Raspberry Pi 4는 커널 serdev 드라이버(`stm32_motor`, [bsp/docs/motor.md](../../bsp/docs/motor.md))가 UART로 명령을 보내고, tank는 그 장치에 좌·우 값만 씁니다. **모터 실구동은 아직 확인하지 않았습니다.**
 
+펌웨어는 STM32CubeIDE 프로젝트로 만듭니다. 레포에는 CubeMX가 생성한 파일에 붙일 코드와 새 앱 파일만 있고, `.ioc`와 생성 코드는 각자의 CubeIDE workspace에 둡니다. **이 구조(CubeIDE)로는 호스트 gcc 문법 검사만 했고, CubeIDE 빌드와 보드 확인은 아직입니다.**
+
 ```text
 Pi                                                    NUCLEO-F103RB (FreeRTOS, CMSIS-RTOS v2)
  tank_drive ─write L/R─▶ /dev/stm32_motor
@@ -14,17 +16,16 @@ Pi                                                    NUCLEO-F103RB (FreeRTOS, C
 
 ## 구조
 
-| 경로 | 내용 |
-| --- | --- |
-| [../protocol/](../protocol/motor_proto.h) | 프레임 인코딩·파서·CRC8. libc 함수를 쓰지 않는 C 모듈이라 STM32와 커널 드라이버가 같은 파일을 씁니다(tank·devcheck는 상태 플래그 정의만) |
-| `src/main.c` | 클럭(HSI→PLL 64MHz), GPIO·TIM3·USART1/DMA 초기화(HAL), 리셋 원인, IWDG 시작, 태스크 생성 |
-| `src/link_task.c` | 통신 태스크: DMA 순환 버퍼 읽기, 파싱, STATUS 응답, 수신 오류(ORE 등) 뒤 재시작 |
-| `src/motor_task.c` | 모터 태스크: 큐에서 최신 명령을 받아 CCR·BSRR을 직접 씀, 무명령 정지 |
-| `src/watchdog_task.c` | 감시 태스크: 생존 카운터 확인 뒤에만 IWDG 갱신 |
-| `include/app.h` | 핀·타이밍 상수, 태스크 사이 공유 선언 |
-| `include/FreeRTOSConfig.h`, `include/stm32f1xx_hal_conf.h` | RTOS·HAL 설정(HAL은 쓰는 모듈만 켬) |
+| 경로 | 내용 | CubeIDE 프로젝트에서 |
+| --- | --- | --- |
+| [Core/Inc/app.h](Core/Inc/app.h) | 핀·타이밍 상수, 태스크 사이 공유 선언 | `Core/Inc/`에 복사 |
+| [Core/Src/link_task.c](Core/Src/link_task.c) | 통신 태스크: DMA 순환 버퍼 읽기, 파싱, STATUS 응답, 수신 오류(ORE 등) 뒤 재시작 | `Core/Src/`에 복사 |
+| [Core/Src/motor_task.c](Core/Src/motor_task.c) | 모터 태스크: 큐에서 최신 명령을 받아 CCR·BSRR을 직접 씀, 무명령 정지 | `Core/Src/`에 복사 |
+| [Core/Src/watchdog_task.c](Core/Src/watchdog_task.c) | 감시 태스크: 생존 카운터 확인 뒤에만 IWDG 갱신 | `Core/Src/`에 복사 |
+| [../protocol/](../protocol/motor_proto.h) | 프레임 인코딩·파서·CRC8. STM32와 커널 드라이버가 같은 파일을 씁니다 | `motor_proto.h` → `Core/Inc/`, `motor_proto.c` → `Core/Src/`에 복사 |
+| [USER_CODE.md](USER_CODE.md) | 생성 파일(main.c, usart.c, freertos.c, stm32f1xx_it.c, FreeRTOSConfig.h)의 USER CODE 칸에 붙일 코드 | 칸마다 붙여 넣기 |
 
-HAL·CMSIS·FreeRTOS 소스는 레포에 넣지 않고 STM32CubeF1 패키지를 가리킵니다.
+클럭, GPIO, TIM3, USART1·DMA, IWDG 초기화와 태스크 생성은 CubeMX 생성 코드가 합니다. 프로토콜을 바꾸면 `motor_proto.{h,c}`를 프로젝트에 다시 복사합니다.
 
 ## 프로토콜
 
@@ -62,45 +63,52 @@ HAL·CMSIS·FreeRTOS 소스는 레포에 넣지 않고 STM32CubeF1 패키지를 
 - EN은 PA6/PA7에 연결하고 **각각 10k로 GND에 풀다운**합니다. 리셋·플래시 중에 핀이 떠 있어도 모터가 돌지 않게 하기 위함입니다.
 - 방향 핀은 PB12~PB15입니다. CN10 morpho 헤더 위치는 NUCLEO 사용자 매뉴얼(UM1724)의 핀 표로 확인합니다.
 
-## 빌드 (WSL)
+## CubeIDE 프로젝트
 
-```bash
-# 툴체인 (Ubuntu): arm-none-eabi-gcc, newlib(nano.specs)
-sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi
+### 1. 만들기와 설정
 
-# STM32CubeF1: HAL·CMSIS·FreeRTOS는 서브모듈이라 세 개만 받는다
-git clone --depth 1 https://github.com/STMicroelectronics/STM32CubeF1.git ~/STM32CubeF1
-git -C ~/STM32CubeF1 submodule update --init --depth 1 \
-    Drivers/STM32F1xx_HAL_Driver Drivers/CMSIS/Device/ST/STM32F1xx Middlewares/Third_Party/FreeRTOS
+STM32CubeIDE에서 NUCLEO-F103RB(STM32F103RBTx) 프로젝트를 만들고 `.ioc`에서 아래만 바꿉니다. 나머지는 기본값이고, 보드 기본으로 켜지는 USART2·LD2·B1은 그대로 둬도 됩니다. 확인한 환경은 CubeIDE 1.18.1, STM32Cube FW_F1 V1.8.7입니다.
 
-# [WSL] ~/bspworkspace/VEDA_Final_Project
-cmake -S firmware/stm32 -B build/stm32 \
-    -DCMAKE_TOOLCHAIN_FILE=firmware/stm32/cmake/arm-none-eabi.cmake \
-    -DSTM32CUBE_F1_DIR=$HOME/STM32CubeF1
-cmake --build build/stm32
-```
+| CubeMX 위치 | 설정 | 이유 |
+| --- | --- | --- |
+| Clock Configuration | HSI/2 → PLL ×16 → SYSCLK 64MHz, APB1 /2 (보드 기본과 같음) | TIM3 클럭 64MHz |
+| System Core → GPIO | PB12~PB15 `GPIO_Output`, 초기 Low | 방향 핀 |
+| Timers → TIM3 | Clock Internal, CH1·CH2 `PWM Generation` (PA6·PA7). Prescaler 63, Counter Period 999, auto-reload preload Enable, CH1·CH2 Output compare preload **Disable** | PWM 1kHz. preload를 끄면 CCR=0(EN 끄기)이 바로 반영됨 |
+| Connectivity → USART1 | Asynchronous 115200 8N1 (기본값). DMA Settings에 `USART1_RX` 추가: **Circular**, Priority High. NVIC Settings에서 USART1 global interrupt 켬 | Pi 링크 (PA9 TX, PA10 RX) |
+| System Core → IWDG | Activated, prescaler 32, reload 312 | 약 250ms |
+| Middleware → FREERTOS | Interface `CMSIS_V2`, TOTAL_HEAP_SIZE **8192** | 기본 3072로는 태스크 스택이 모자람 |
+| FREERTOS → Tasks and Queues | 추가(모두 As external, Dynamic): `link`/AboveNormal/256/`link_task`, `motor`/High/128/`motor_task`, `watchdog`/Normal/128/`watchdog_task` | defaultTask는 남아 있어도 됨 |
+| Project → Properties → C/C++ Build → Settings → MCU GCC Compiler → Preprocessor | **Debug 구성에만** `MOTOR_DEBUG_COMMANDS` | 시험용 DEBUG_HANG 명령(확인 7) |
 
-결과물은 `build/stm32/veda_motor_fw.elf`와 `veda_motor_fw.bin`입니다. 빌드 끝에 `arm-none-eabi-size`가 출력됩니다. 설정은 STM32CubeF1 `c7656f1`(FreeRTOS V10.3.1)의 헤더로 확인했습니다.
+- FreeRTOS를 켜면 CubeMX가 DMA1 Ch5·USART1 우선순위를 5로 바꾸고, HAL 타임베이스를 TIM4로 옮깁니다. 둘 다 그대로 둡니다. 두 ISR이 `osThreadFlagsSet`을 부르므로 우선순위는 5 이상이어야 합니다.
+- PA10 풀업은 GUI에서 설정되지 않아 `usart.c` USER CODE에서 합니다([USER_CODE.md](USER_CODE.md#coresrcusartc)).
 
-시험용 Debug 빌드(`DEBUG_HANG` 명령을 받음)는 디렉터리를 나눠 빌드합니다. 시험이 끝나면 릴리스 `.bin`을 다시 플래시합니다.
+### 2. 코드 넣기
 
-```bash
-cmake -S firmware/stm32 -B build/stm32-debug -DCMAKE_BUILD_TYPE=Debug \
-    -DCMAKE_TOOLCHAIN_FILE=firmware/stm32/cmake/arm-none-eabi.cmake \
-    -DSTM32CUBE_F1_DIR=$HOME/STM32CubeF1
-cmake --build build/stm32-debug
-```
+1. Generate Code를 누릅니다.
+2. [구조](#구조) 표의 파일 6개를 프로젝트 `Core/Inc`, `Core/Src`에 복사합니다.
+3. [USER_CODE.md](USER_CODE.md)의 블록을 각 생성 파일의 USER CODE 칸에 붙입니다.
+4. Debug와 Release를 각각 빌드합니다. Generate Code를 다시 눌러도 붙인 코드가 남아 있는지 한 번 확인합니다. `tim.c`에 `__HAL_TIM_DISABLE_OCxPRELOAD`가 CH1·CH2 두 줄 있어야 합니다(Output compare preload Disable 확인).
 
-프레임 모듈의 호스트 단위 테스트는 다음 명령으로 돌립니다.
+### 3. 플래시
 
-```bash
-make -C firmware/protocol/test
-```
+- CubeIDE에서 Run(ST-LINK)으로 바로 올립니다.
+- 또는 Properties → C/C++ Build → Settings → MCU Post build outputs에서 "Convert to binary file"을 켜고, 빌드된 `.bin`을 NUCLEO를 USB로 연결하면 생기는 `NODE_F103RB` 드라이브에 복사합니다.
 
-## 플래시
+프레임 모듈의 호스트 단위 테스트는 레포에서 `make -C firmware/protocol/test`로 돌립니다.
 
-- 가장 간단한 방법: NUCLEO를 USB로 연결하면 `NODE_F103RB` 드라이브가 생깁니다. Windows 탐색기에서 `veda_motor_fw.bin`을 그 드라이브로 복사하면 됩니다.
-- 또는 `st-flash write build/stm32/veda_motor_fw.bin 0x08000000`(stlink-tools)을 씁니다.
+### 이전(CMake) 펌웨어와 달라진 점
+
+이전 CMake 버전은 `git show 809ad1e:firmware/stm32/src/main.c` 등으로 볼 수 있습니다.
+
+| 항목 | 이전 | 지금 |
+| --- | --- | --- |
+| HAL 틱 | SysTick을 FreeRTOS와 함께 씀 | TIM4 (CubeMX 기본) |
+| 초기화 | `main.c`에서 직접, PWM 시작 후 USART·IWDG | 생성 순서: GPIO → DMA → USART2 → IWDG → TIM3 → USART1, 그다음 PWM 시작. IWDG가 커널보다 먼저 켜지는 것은 같음 |
+| 치명 오류 | `fatal_error()` | `Error_Handler()` (EN을 0으로 쓰고 멈춤은 같음) |
+| ISR 우선순위 | DMA1 Ch5·USART1 6 | 5 (FreeRTOS API 호출 허용 범위 안) |
+| 핸들 | `g_pi_uart`, `g_iwdg` | `huart1`, `hiwdg` |
+| 태스크 | `osThreadNew` 직접 | CubeMX 생성(As external). 이름·우선순위·스택은 같음 |
 
 ## 확인
 
@@ -110,7 +118,7 @@ make -C firmware/protocol/test
 4. tank를 실행합니다. `[STM32] status ready=1 ...` 로그가 나오고, W를 누르면 STATUS의 L/R 값이 바뀌어야 합니다.
 5. 종료 즉시 정지: 주행 중 tank를 강제 종료(`kill -9 <pid>`)하면 곧바로 EN(PA6/PA7)이 LOW가 되어야 합니다(드라이버 release의 STOP). 멀티미터나 LED로 확인합니다. tank를 끈 상태에서 `sudo rmmod stm32_motor`도 같은 방식으로 정지해야 합니다(확인 뒤 `modprobe`).
 6. 프로세스 멈춤: tank를 다시 실행해 주행 중 `kill -STOP <pid>`를 보냅니다. 200ms 안에 EN이 LOW가 되고 dmesg에 `no drive update for >200ms; sending STOP`이 나와야 합니다. 드라이버가 keepalive를 계속 보내므로 READY는 유지됩니다. `kill -CONT <pid>` 뒤에는 tank에 `[TANK] motor link lost (STM32 READY lost or drive updates stalled); all drive sources stopped`, dmesg에 `drive updates resumed`가 나오고, W를 다시 누르기 전까지 멈춰 있어야 합니다.
-7. 디버그 정지(IWDG 리셋): 원시 프레임을 보내야 하므로 `config.txt`에서 `dtoverlay=stm32-motor`를 막고 재부팅합니다(`/dev/serial0` → `ttyAMA0`). Debug `.bin`을 플래시하고 아래를 실행한 뒤, 줄을 되살리고 재부팅합니다. `devcheck motor`에서 `iwdg_reset=1`이 나와야 합니다. Pi 재부팅은 STM32를 리셋하지 않으므로 플래그가 남아 있습니다. 끝나면 릴리스 `.bin`을 다시 플래시합니다.
+7. 디버그 정지(IWDG 리셋): 원시 프레임을 보내야 하므로 `config.txt`에서 `dtoverlay=stm32-motor`를 막고 재부팅합니다(`/dev/serial0` → `ttyAMA0`). Debug 구성으로 빌드해 플래시하고 아래를 실행한 뒤, 줄을 되살리고 재부팅합니다. `devcheck motor`에서 `iwdg_reset=1`이 나와야 합니다. Pi 재부팅은 STM32를 리셋하지 않으므로 플래그가 남아 있습니다. 끝나면 Release 구성을 다시 플래시합니다.
 
    ```bash
    # [Pi] stm32-motor overlay를 뺀 부팅. 프레임 A5 7E 00 00 4B (DEBUG_HANG, seq 0)
@@ -122,6 +130,7 @@ make -C firmware/protocol/test
 
 ## 한계
 
+- CubeIDE 구조로는 빌드·보드 확인 전입니다. 확인 1~7을 다시 해야 합니다.
 - 모터 실구동, 모터 드라이버 칩 종류와 전원은 확인하지 않았습니다.
 - 엔코더나 속도 피드백이 없습니다. 0~255는 듀티 비율일 뿐입니다.
 - 링크 신선도(200ms STOP)는 tank tick 스레드가 살아 있는지만 보장합니다. Qt MQTT 재연결 중에는 마지막 주행 명령이 유지됩니다(기존 tank 정책, 이번 범위 밖).

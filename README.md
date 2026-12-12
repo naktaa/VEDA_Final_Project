@@ -68,14 +68,7 @@ Yocto 이미지(`veda-image`)는 [bsp/docs/yocto.md](bsp/docs/yocto.md)를 봅�
 
 ### STM32 펌웨어
 
-```bash
-cmake -S firmware/stm32 -B build/stm32 \
-    -DCMAKE_TOOLCHAIN_FILE=firmware/stm32/cmake/arm-none-eabi.cmake \
-    -DSTM32CUBE_F1_DIR=$HOME/STM32CubeF1
-cmake --build build/stm32
-```
-
-툴체인과 STM32CubeF1 준비는 [firmware/stm32/README.md](firmware/stm32/README.md)를 봅니다.
+STM32CubeIDE 프로젝트를 만들고, 레포의 앱 파일을 복사한 뒤 생성 코드의 USER CODE 칸에 붙여 빌드합니다. 설정과 순서는 [firmware/stm32/README.md](firmware/stm32/README.md#cubeide-프로젝트)를 봅니다.
 
 ## 문서
 

@@ -1,6 +1,7 @@
 #include "app.h"
 #include "cmsis_os2.h"
 #include "motor_proto.h"
+#include "usart.h"
 
 #define RX_BUF_SIZE 128u
 #define FLAG_RX_EVENT 0x01u
@@ -19,14 +20,14 @@ volatile uint32_t g_link_alive;
 /* HT·TC·IDLE 모두 여기로 온다. 위치는 태스크가 DMA 카운터에서 직접 읽으므로 신호만 보낸다. */
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef* huart, uint16_t size) {
     (void)size;
-    if (huart == &g_pi_uart && s_link_thread != NULL) {
+    if (huart == &huart1 && s_link_thread != NULL) {
         osThreadFlagsSet(s_link_thread, FLAG_RX_EVENT);
     }
 }
 
 /* DMA 수신 중 오류(ORE·FE·NE)는 HAL이 수신을 멈춘 뒤 이 콜백을 부른다. 재시작은 태스크가 한다. */
 void HAL_UART_ErrorCallback(UART_HandleTypeDef* huart) {
-    if (huart == &g_pi_uart && s_link_thread != NULL) {
+    if (huart == &huart1 && s_link_thread != NULL) {
         osThreadFlagsSet(s_link_thread, FLAG_RX_ERROR);
     }
 }
@@ -45,7 +46,7 @@ static void rx_start(void) {
     s_rx_tail = 0;
     mp_parser_reset(&s_parser);
     /* ORE 플래그는 HAL이 DMA 수신을 시작할 때 지운다(UART_Start_Receive_DMA). */
-    if (HAL_UARTEx_ReceiveToIdle_DMA(&g_pi_uart, s_rx_buf, RX_BUF_SIZE) != HAL_OK) {
+    if (HAL_UARTEx_ReceiveToIdle_DMA(&huart1, s_rx_buf, RX_BUF_SIZE) != HAL_OK) {
         count_error();
     }
 }
@@ -74,7 +75,7 @@ static void send_status(uint8_t seq) {
 
     mp_make_status(&frame, seq, &status);
     len = mp_encode(&frame, buf, sizeof(buf));
-    HAL_UART_Transmit(&g_pi_uart, buf, (uint16_t)len, 5);
+    HAL_UART_Transmit(&huart1, buf, (uint16_t)len, 5);
 }
 
 /* STM32는 받은 프레임에만 응답한다. 먼저 보내면 Pi 부팅 중 U-Boot autoboot를 멈출 수 있다. */
@@ -112,7 +113,7 @@ static void handle_frame(const struct mp_frame* frame) {
 }
 
 static void rx_drain(void) {
-    uint16_t head = (uint16_t)(RX_BUF_SIZE - __HAL_DMA_GET_COUNTER(g_pi_uart.hdmarx));
+    uint16_t head = (uint16_t)(RX_BUF_SIZE - __HAL_DMA_GET_COUNTER(huart1.hdmarx));
 
     if (head >= RX_BUF_SIZE) {
         head = 0;
@@ -145,7 +146,7 @@ void link_task(void* arg) {
         }
 
         /* 오류로 HAL이 수신을 멈췄거나 시작에 실패했으면 RxState가 READY다. 다시 시작한다. */
-        if (g_pi_uart.RxState == HAL_UART_STATE_READY) {
+        if (huart1.RxState == HAL_UART_STATE_READY) {
             rx_start();
         }
         else {

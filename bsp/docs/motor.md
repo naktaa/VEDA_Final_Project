@@ -3,18 +3,19 @@
 ## 1. 요약
 
 ### 왜 커널 드라이버로 옮겼나
-TASK-002에서는 Pi 쪽을 사용자 공간 tty로 만들었다. tank의 `Stm32Link`가 `/dev/serial0`을 termios로 열고, 자체 스레드가 20ms마다 프레임을 보냈다. 이유는 다음과 같다.
+이전 단계(커밋 `f835778`·`9c254c4`)에서는 Pi 쪽을 사용자 공간 tty로 만들었다. tank의 `Stm32Link`가 `/dev/serial0`을 termios로 열고, 자체 스레드가 20ms마다 프레임을 보냈다. 이유는 다음과 같다.
 
 - 프로토콜과 펌웨어를 먼저 굳히는 단계였다. 프레임을 바꿔도 커널 모듈 재빌드나 재부팅 없이 tank만 다시 빌드하면 됐다.
 - 포트 설정은 termios만으로 충분했다. `printf`로 원시 프레임을 보내는 시험(`DEBUG_HANG`)도 바로 할 수 있었다.
-- 커널로 옮기는 일은 프로토콜이 굳고 모터 실구동이 통과한 뒤로 미뤘다.
+- 커널로 옮기는 일은 프로토콜이 굳은 뒤로 미뤘다.
 
-실구동이 통과해서 링크를 커널 serdev 드라이버로 옮겼다. 옮긴 이유는 다음과 같다.
+프로토콜과 펌웨어 로직이 굳었다고 보고 링크를 커널 serdev 드라이버로 옮겼다. 모터 실구동은 출력 기록이 없어 미검증이다. 옮긴 이유는 다음과 같다.
 
 - **닫히면 즉시 STOP:** 프로세스가 죽거나 `kill -9`로 끝나도 커널이 장치의 `release`를 부른다. 드라이버가 그 자리에서 STOP을 보낸다. 전에는 STM32의 200ms 무명령 정지를 기다려야 했다.
 - **keepalive가 사용자 공간 스케줄링과 무관:** 20ms 송신을 커널 work가 한다. 그래서 tank 스레드가 밀리거나 멈춰도 링크 자체는 끊기지 않는다. 드라이버는 두 경우를 구분해서 처리한다.
   - tank가 멈춤(write가 있던 명령이 200ms 동안 끊김) → STOP을 보내고, 끊김 사건(`ready_lost`)을 남긴다. 재개해도 tank가 모든 입력원을 0으로 만들어 옛 명령으로 다시 움직이지 않는다.
-  - STM32가 멈춤(500ms 동안 STATUS 없음, 또는 READY 꺼짐) → ready=0이 되고 READY 상실 표시가 남는다.
+  - STM32가 READY를 내림(READY 없는 STATUS 수신) → ready=0이 되고 `ready_lost`를 남긴다.
+  - STATUS가 500ms 동안 아예 없음(선 빠짐, STM32 정지) → read의 ready만 0이 된다. `ready_lost`는 남기지 않으므로 tank는 ready가 1→0으로 바뀌는 것으로 감지한다.
 - **장치는 DT가 선언한다:** tank는 포트 번호, baud, 프레임, CRC를 모른다. 좌·우 값만 쓴다. 한 번에 한 프로세스만 열 수 있어서 devcheck와 tank가 같은 링크에 동시에 쓰는 일도 없다.
 
 옮기면서 생긴 대가도 있다.
@@ -24,7 +25,7 @@ TASK-002에서는 Pi 쪽을 사용자 공간 tty로 만들었다. tank의 `Stm32
 
 ### 한눈에
 - **역할:** `/dev/stm32_motor`에 쓴 좌·우 값(−255~255)을 20ms마다 STM32에 보내고, STATUS 응답을 해석해 상태로 돌려준다.
-- **상태:** 모듈은 Yocto 커널 빌드 트리(6.6.63)로 컴파일만 했다(경고 0). dtbo도 컴파일만 했다. 보드 확인과 모터 실구동은 **미검증**이다.
+- **상태:** 모듈·dtbo는 Yocto 커널 빌드 트리(6.6.63)로 컴파일만 직접 확인했다(경고 0). 보드 확인은 사용자 보고만 있고 출력은 없다. 모터 실구동은 **미검증**이다.
 - **담당 파일:**
   - 드라이버 [stm32_motor.c](../drivers/stm32_motor/stm32_motor.c)
   - 인터페이스 [stm32_motor_uapi.h](../drivers/stm32_motor/stm32_motor_uapi.h)
@@ -71,7 +72,8 @@ TASK-002에서는 Pi 쪽을 사용자 공간 tty로 만들었다. tank의 `Stm32
 | tank 종료·`kill -9` | 드라이버 `release` → STOP | 즉시 |
 | tank 멈춤(`kill -STOP`, tick 스레드 멈춤) | 드라이버: 200ms write 없음 → STOP + ready_lost. 재개 뒤 tank가 모든 입력원 0 | 200ms |
 | 커널·Pi 멈춤, 선 빠짐 | STM32 무명령 정지 → READY 내림 | 200ms |
-| STM32 멈춤 | IWDG 리셋 → READY 없음 → 드라이버가 ready_lost 표시 후 PING, tank가 모든 입력원 0 | 약 250ms |
+| STM32 태스크 멈춤 | IWDG 리셋 → READY 없음 → 드라이버가 ready_lost 표시 후 PING, tank가 모든 입력원 0 | 공칭 약 250ms, LSI 오차로 최악 약 330ms |
+| STM32 HardFault·초기화 실패·`configASSERT` | 처리기가 EN(PWM)을 0으로 쓰고 멈춤 → IWDG 리셋 | 정지는 즉시, 리셋은 위와 같음 |
 | `rmmod stm32_motor`(tank 끈 상태) | `remove` → STOP, 송신 완료까지 최대 50ms 대기 | 즉시 |
 
 - tank가 열고 있는 동안 `rmmod`는 "in use"로 거부된다(fops `owner`). `suppress_bind_attrs`로 sysfs 수동 unbind도 막았다. 열린 파일이 해제된 드라이버 상태를 쓰지 않게 하기 위해서다.
@@ -125,4 +127,4 @@ tank 연동, 정지 경로, IWDG 확인은 [firmware/stm32 확인](../../firmwar
 ### 조치 절차: 원시 tty로 되돌리기
 1. `config.txt`에서 `dtoverlay=stm32-motor` 줄을 지우거나 `#`으로 막고 재부팅한다.
 2. `ls -l /dev/serial0`이 `ttyAMA0`을 가리키는지 본다. `/dev/stm32_motor`는 없어야 한다.
-3. 시험이 끝나면 줄을 되살리고 재부팅한다. 이 상태에서 tank는 모터 링크를 열지 못한다. TASK-002 방식(`9c254c4` 빌드)의 tank 바이너리가 있어야 tty로 구동할 수 있다.
+3. 시험이 끝나면 줄을 되살리고 재부팅한다. 이 상태에서 tank는 모터 링크를 열지 못한다. tty 방식(`9c254c4` 빌드)의 tank 바이너리가 있어야 tty로 구동할 수 있다.

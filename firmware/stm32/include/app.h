@@ -41,6 +41,9 @@ extern volatile uint32_t g_link_alive;
 extern volatile uint32_t g_motor_alive;
 extern uint8_t g_iwdg_reset;
 
+/* 초기화 실패·configASSERT 때 EN(PWM)부터 끄고 멈춘다. IWDG를 켠 뒤라면 IWDG 리셋으로 빠져나온다. */
+void fatal_error(void);
+
 void motor_init(void);
 void motor_post_command(int16_t left, int16_t right);
 void motor_get_state(MotorState* out);

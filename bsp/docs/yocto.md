@@ -62,13 +62,14 @@ Raspberry Pi Imager → "Use custom" → **32GB 카드**(64GB 카드 아님) →
 
 | 장치 | 모듈(패키지) / overlay | 확인 |
 | --- | --- | --- |
-| IMU | `mpu6050-iio`(직접 작성) / `mpu6050-iio` | bsp-study PASS. 이 레포는 TASK-001 사용자 보고(출력 미첨부) |
+| IMU | `mpu6050-iio`(직접 작성) / `mpu6050-iio` | bsp-study PASS. 이 레포는 TASK-001 사용자 보고(출력 미첨부). **tank 기본값 `backend=i2cdev`와 충돌**(아래) |
 | 카메라 | `imx219-study`(직접 작성) / `imx219-study` | bsp-study PASS |
 | 마이크 | `inmp441-codec`(직접 작성) / `inmp441-study` | bsp-study PASS |
 | PCA9685 | 업스트림 `pwm-pca9685`(`kernel-modules`) / `i2c-pwm-pca9685a,addr=0x40` | bsp-study PASS. 이 레포는 TASK-001 사용자 보고(출력 미첨부) |
 | 초음파 | 업스트림 `srf04`(`veda.cfg`의 `CONFIG_SRF04=m`) / `srf04` | bsp-study PASS |
-| 모터 링크 | `stm32-motor`(직접 작성) / `disable-bt` 다음 `stm32-motor` | 레시피·모듈 컴파일만 직접 확인. 이미지 빌드·보드 확인은 사용자 판단으로 완료 처리(출력 미첨부). 모터 실구동 미검증 |
+| 모터 링크 | `stm32-motor`(직접 작성) / `disable-bt` 다음 `stm32-motor` | 레시피·모듈 컴파일만 직접 확인. 이미지 빌드·보드 확인은 사용자 보고만 있고 출력 미첨부. 모터 실구동 미검증 |
 
+- **IMU 주의:** 이미지는 `mpu6050-iio` overlay를 항상 켜서 드라이버가 0x68을 잡는다. tank 기본값 `[imu] backend=i2cdev`(500Hz, `/dev/i2c-1` 직접)는 `EBUSY`로 열리지 않고, IMU를 못 열면 tank가 시작하지 않는다. 이 이미지에서는 tank 설정을 `backend=iio`(100Hz 고정)로 바꾸거나, 500Hz가 필요하면 `veda-devices.inc`에서 `mpu6050-iio` overlay를 뺀다([interfaces IMU](interfaces.md#imu-mpu6050)).
 - 그 밖에 들어간 것: `devcheck`, libcamera·rpicam-apps·GStreamer, Wi-Fi, dropbear SSH.
 - 들어가지 않은 것: tank 앱(따로 빌드해 복사), `arecord`, i2c-tools, STM32 펌웨어(ST-Link로 따로 플래시, [firmware/stm32](../../firmware/stm32/README.md)).
 

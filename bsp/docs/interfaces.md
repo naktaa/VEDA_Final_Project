@@ -97,19 +97,38 @@ tank 등 사용자 공간 앱이 BSP 장치를 쓸 때 필요한 것만 모은 �
 | 읽기·쓰기 | write `struct stm32_motor_cmd { __s16 left, right; }`: −255~255(밖은 잘림), 부호가 방향, 크기는 PWM 듀티(속도 피드백 없음). read `struct stm32_motor_state`: `flags`(`MP_STATUS_READY`·`IDLE_STOP`·`IWDG_RESET`, [motor_proto.h](/firmware/protocol/motor_proto.h)), `rx_errors`, `ready`, `ready_lost`, STM32가 적용 중인 `left`·`right` |
 | 주기·형식 | write는 200ms 안에 다시 해야 한다(tank는 tick마다). 드라이버가 20ms마다 STM32로 보내므로 앱은 주기를 맞출 필요가 없다. read는 막지 않고 현재 값을 준다. 구조체는 4바이트·8바이트, 패딩 없음 |
 | 오류 | open `EBUSY`: 다른 프로세스가 열고 있음(한 번에 하나). write 크기가 4가 아님 / read 크기가 8보다 작음 → `EINVAL`. 장치 없음 `ENOENT`: overlay·모듈 미적재 |
-| 꼭 할 일 | read에서 `ready_lost`가 1이면 STM32 READY 상실 또는 200ms 넘는 write 끊김이 있었다는 뜻이다. 드라이버는 이미 명령을 0으로 만들었으므로 **앱도 자기 명령 상태를 0으로 바꾼다**(그대로 다시 쓰면 다시 움직인다). `ready`가 0이면 STM32가 응답하지 않는 상태 |
+| 꼭 할 일 | read에서 `ready_lost`가 1이면 STM32 READY 상실 또는 200ms 넘는 write 끊김이 있었다는 뜻이다. 드라이버는 이미 명령을 0으로 만들었으므로 **앱도 자기 명령 상태를 0으로 바꾼다**(그대로 다시 쓰면 다시 움직인다). `ready`가 0이면 STATUS가 500ms 넘게 없거나 READY가 꺼진 상태로, 명령이 적용된다는 보장이 없다. 이때는 `ready_lost`가 0일 수 있으므로(STATUS 끊김) ready가 1→0으로 바뀌는 것도 끊김으로 보고 명령을 0으로 둔다(tank 방식). `poll`은 지원하지 않으니 write 주기마다 read로 확인한다 |
 | 정지 보장 | close·프로세스 종료 → 즉시 STOP. 200ms write 없음 → STOP. 앱이 따로 정지 처리를 하지 않아도 된다 |
 | 필요 설정 | `enable_uart=1` + `dtoverlay=disable-bt` + `dtoverlay=stm32-motor`(이 순서), 시리얼 콘솔 끔, `stm32_motor.ko`(Yocto는 자동). overlay가 있으면 `/dev/serial0`은 없다 |
 | 사용처 | tank [stm32_link.cpp](/tank/src/stm32_link.cpp) [L29-83](/tank/src/stm32_link.cpp#L29), [tank_drive.cpp](/tank/src/tank_drive.cpp) [L253](/tank/src/tank_drive.cpp#L253)(open), [L458](/tank/src/tank_drive.cpp#L458)(ready_lost 처리). `devcheck motor` |
-| 상태 | 모듈·dtbo 컴파일만 확인(경고 0). 보드 확인은 사용자 판단으로 완료 처리(출력 미첨부). **모터 실구동 미검증** |
+| 상태 | 모듈·dtbo 컴파일만 직접 확인(경고 0). 보드 확인은 사용자 보고만 있고 출력 미첨부. **모터 실구동 미검증** |
 
 ```c
 int fd = open(STM32_MOTOR_DEVICE, O_RDWR | O_CLOEXEC);
+if (fd < 0) {
+    perror("open");                     /* EBUSY: 다른 프로세스, ENOENT: overlay·모듈 없음 */
+    return 1;
+}
+
 struct stm32_motor_cmd cmd = { .left = 120, .right = 120 };
-write(fd, &cmd, sizeof(cmd));           /* 200ms 안에 반복 */
 struct stm32_motor_state st;
-read(fd, &st, sizeof(st));
-if (st.ready_lost) { /* 앱 명령도 0으로 */ }
+int was_ready = 0;
+
+for (int i = 0; i < 100; i++) {         /* 20ms × 100 = 2초 */
+    if (read(fd, &st, sizeof(st)) != sizeof(st)) {
+        break;
+    }
+    if (st.ready_lost || (was_ready && !st.ready)) {
+        cmd.left = cmd.right = 0;       /* 끊김: 앱 명령도 0으로, 새 입력이 올 때까지 정지 */
+    }
+    was_ready = st.ready;
+
+    if (write(fd, &cmd, sizeof(cmd)) != sizeof(cmd)) {
+        break;                          /* 실패해도 200ms 뒤 드라이버가 STOP */
+    }
+    usleep(20000);                      /* 200ms 안에 다시 write */
+}
+
 close(fd);                              /* 즉시 STOP */
 ```
 

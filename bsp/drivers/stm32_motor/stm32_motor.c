@@ -71,9 +71,13 @@ static void stm32_motor_send(struct stm32_motor *motor, const struct mp_frame *f
 		return;
 
 	ret = serdev_device_write_buf(motor->serdev, buf, len);
-	if (ret != (int)len)
-		dev_warn_ratelimited(&motor->serdev->dev, "tx short %d/%zu bytes, frame dropped (tx_errors=%u)\n",
-				     ret, len, ++motor->tx_errors);
+	if (ret == (int)len)
+		return;
+
+	/* ratelimit에 걸리면 매크로 인자가 평가되지 않으므로 증가는 밖에서 한다. */
+	motor->tx_errors++;
+	dev_warn_ratelimited(&motor->serdev->dev, "tx short %d/%zu bytes, frame dropped (tx_errors=%u)\n",
+			     ret, len, motor->tx_errors);
 }
 
 static bool stm32_motor_ready(const struct stm32_motor *motor)

@@ -7,8 +7,10 @@ TIM_HandleTypeDef g_motor_tim;
 IWDG_HandleTypeDef g_iwdg;
 uint8_t g_iwdg_reset;
 
-static void fatal_error(void) {
+void fatal_error(void) {
     __disable_irq();
+    MOTOR_TIM->CCR1 = 0;
+    MOTOR_TIM->CCR2 = 0;
     for (;;) {
     }
 }

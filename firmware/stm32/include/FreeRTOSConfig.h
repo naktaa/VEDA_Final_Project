@@ -4,6 +4,7 @@
 #if defined(__GNUC__)
 #include <stdint.h>
 extern uint32_t SystemCoreClock;
+void fatal_error(void);
 #endif
 
 /* cmsis_os2.c(freertos_os2.h)가 이 이름으로 장치 헤더를 include한다. */
@@ -63,11 +64,10 @@ extern uint32_t SystemCoreClock;
 #define configKERNEL_INTERRUPT_PRIORITY (configLIBRARY_LOWEST_INTERRUPT_PRIORITY << (8 - configPRIO_BITS))
 #define configMAX_SYSCALL_INTERRUPT_PRIORITY (configLIBRARY_MAX_SYSCALL_INTERRUPT_PRIORITY << (8 - configPRIO_BITS))
 
-#define configASSERT(x)           \
-    if ((x) == 0) {               \
-        taskDISABLE_INTERRUPTS(); \
-        for (;;) {                \
-        }                         \
+/* 실패하면 main.c의 fatal_error가 EN(PWM)부터 끄고 멈춘다. */
+#define configASSERT(x) \
+    if ((x) == 0) {     \
+        fatal_error();  \
     }
 
 #define vPortSVCHandler SVC_Handler

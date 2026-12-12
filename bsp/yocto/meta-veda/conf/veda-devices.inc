@@ -10,6 +10,7 @@ RPI_KERNEL_DEVICETREE_OVERLAYS:append = " \
 ENABLE_I2C = "1"
 KERNEL_MODULE_AUTOLOAD += "i2c-dev"
 
+# mpu6050-iio가 0x68을 잡으므로 tank는 [imu] backend=iio(100Hz)여야 한다. 기본값 i2cdev(500Hz)는 EBUSY(bsp/docs/yocto.md 4장).
 RPI_EXTRA_CONFIG:append = "\ndtoverlay=mpu6050-iio\ndtoverlay=i2c-pwm-pca9685a,addr=0x40\ndtoverlay=inmp441-study\ndtoverlay=srf04\ndtoverlay=disable-bt\ndtoverlay=imx219-study\ndtoverlay=stm32-motor"
 
 # firmware가 만든 DT를 U-Boot를 거쳐 커널에 전달한다.

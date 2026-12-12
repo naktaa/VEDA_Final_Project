@@ -192,3 +192,98 @@ bool GpioEdgeLine::is_open() const {
     return line_ != nullptr;
 #endif
 }
+
+GpioOutputLines::~GpioOutputLines() {
+    close();
+}
+
+bool GpioOutputLines::open(const std::string& chip_path,
+                           const std::vector<unsigned int>& offsets,
+                           const std::string& consumer,
+                           std::string* error) {
+    close();
+
+    chip_ = gpiod_chip_open(chip_path.c_str());
+    if (!chip_) {
+        set_error(error, errno_string("failed to open GPIO chip " + chip_path));
+        return false;
+    }
+    offsets_ = offsets;
+
+#ifdef USE_LIBGPIOD_V2
+    gpiod_line_settings* settings = gpiod_line_settings_new();
+    gpiod_line_config* line_config = gpiod_line_config_new();
+    gpiod_request_config* request_config = gpiod_request_config_new();
+    bool configured = settings && line_config && request_config;
+    if (configured) {
+        gpiod_line_settings_set_direction(settings, GPIOD_LINE_DIRECTION_OUTPUT);
+        gpiod_line_settings_set_output_value(settings, GPIOD_LINE_VALUE_INACTIVE);
+        gpiod_request_config_set_consumer(request_config, consumer.c_str());
+        configured = gpiod_line_config_add_line_settings(
+                         line_config, offsets_.data(), offsets_.size(), settings) == 0;
+    }
+    if (configured) {
+        request_ = gpiod_chip_request_lines(chip_, request_config, line_config);
+    }
+    if (request_config) gpiod_request_config_free(request_config);
+    if (line_config) gpiod_line_config_free(line_config);
+    if (settings) gpiod_line_settings_free(settings);
+    if (!request_) {
+        set_error(error, errno_string("failed to request GPIO output lines on " + chip_path));
+        close();
+        return false;
+    }
+#else
+    for (const unsigned int offset : offsets_) {
+        gpiod_line* line = gpiod_chip_get_line(chip_, offset);
+        if (!line || gpiod_line_request_output(line, consumer.c_str(), 0) < 0) {
+            set_error(error, errno_string("failed to request GPIO output line " + std::to_string(offset)));
+            close();
+            return false;
+        }
+        lines_.push_back(line);
+    }
+#endif
+    return true;
+}
+
+bool GpioOutputLines::set(std::size_t index, bool high) {
+    if (!is_open() || index >= offsets_.size()) {
+        return false;
+    }
+
+#ifdef USE_LIBGPIOD_V2
+    return gpiod_line_request_set_value(request_,
+                                        offsets_[index],
+                                        high ? GPIOD_LINE_VALUE_ACTIVE : GPIOD_LINE_VALUE_INACTIVE) == 0;
+#else
+    return gpiod_line_set_value(lines_[index], high ? 1 : 0) == 0;
+#endif
+}
+
+void GpioOutputLines::close() {
+#ifdef USE_LIBGPIOD_V2
+    if (request_) {
+        gpiod_line_request_release(request_);
+        request_ = nullptr;
+    }
+#else
+    for (gpiod_line* line : lines_) {
+        gpiod_line_release(line);
+    }
+    lines_.clear();
+#endif
+    if (chip_) {
+        gpiod_chip_close(chip_);
+        chip_ = nullptr;
+    }
+    offsets_.clear();
+}
+
+bool GpioOutputLines::is_open() const {
+#ifdef USE_LIBGPIOD_V2
+    return request_ != nullptr;
+#else
+    return !lines_.empty() && lines_.size() == offsets_.size();
+#endif
+}

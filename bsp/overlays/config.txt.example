@@ -1,0 +1,23 @@
+# 직접 빌드 커널 카드의 /boot/firmware/config.txt [pi4] 블록에 더할 줄이다.
+# Yocto 이미지는 meta-veda/conf/veda-devices.inc의 RPI_EXTRA_CONFIG가 같은 줄을 넣는다.
+# 이 폴더의 dtbo(make overlays)를 config.txt가 가리키는 overlay 폴더(overlay_prefix)에 먼저 복사한다.
+# 바꾸기 전에 config.txt를 백업한다.
+
+dtparam=i2c_arm=on
+
+# 카메라: firmware 자동 감지가 stock imx219 overlay를 붙이지 않게 끈다.
+camera_auto_detect=0
+dtoverlay=imx219-study
+
+# IMU(IIO, INT=GPIO17). IRQ가 필요하므로 실행 중 dtoverlay가 아니라 부팅 때 적용한다.
+# 이 줄이 있으면 드라이버가 0x68을 잡으므로 tank는 [imu] backend=iio로 실행한다.
+# tank를 500Hz i2cdev(기본)로 쓸 때는 이 줄을 빼야 한다.
+dtoverlay=mpu6050-iio
+# PCA9685 팬·틸트 서보(업스트림 pwm-pca9685)
+dtoverlay=i2c-pwm-pca9685a,addr=0x40
+# INMP441 I2S 마이크(GPIO18~21)
+dtoverlay=inmp441-study
+# HC-SR04 초음파(Trig GPIO23, Echo GPIO24 분압). CONFIG_SRF04=m 커널이 필요하다(bsp/kernel/veda.config).
+dtoverlay=srf04
+# 모터 EN PWM: GPIO12/13 ALT0. tank_drive가 이 PWM 칩을 쓴다.
+dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4

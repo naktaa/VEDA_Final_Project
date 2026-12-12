@@ -1,0 +1,12 @@
+*.ko
+*.mod
+*.mod.c
+.*.cmd
+*.o
+Module.symvers
+modules.order
+*.dtbo
+apps/devcheck/devcheck
+apps/mpu6050_iio/mpu6050_iio_app
+apps/v4l2_capture/v4l2_capture
+apps/mic_capture/mic_capture

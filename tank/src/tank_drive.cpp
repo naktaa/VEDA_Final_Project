@@ -4,10 +4,14 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <mutex>
+#include <string>
 
-#include <wiringPi.h>
+#include "gpio_line.hpp"
+#include "sysfs_pwm.hpp"
 
 namespace tank_drive {
 
@@ -19,14 +23,19 @@ constexpr int STOP = 0;
 constexpr int FORWARD = 1;
 constexpr int BACKWARD = 2;
 
-// wiringPi pin numbers
-constexpr int L_IN1 = 28;
-constexpr int L_IN2 = 27;
-constexpr int L_EN = 1;
+// I2S 마이크(GPIO18~21)와 겹치지 않도록 bsp/의 배선으로 옮겼다. 실구동 미검증.
+// EN: SoC PWM(pwm-bcm2835, dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4) ch0=GPIO12, ch1=GPIO13
+// 방향: gpiochip0 BCM 번호 L_IN1=5, L_IN2=6, R_IN1=16, R_IN2=26
+constexpr const char* kMotorPwmChipGlob = "/sys/bus/platform/drivers/bcm2835-pwm/*.pwm/pwm/pwmchip*";
+constexpr const char* kMotorGpioChip = "/dev/gpiochip0";
+constexpr int kLeftMotor = 0;
+constexpr int kRightMotor = 1;
+// 이전 wiringPi 설정(19.2MHz / clock 32 / range 1024 ≈ 586Hz)과 같은 주기다.
+constexpr int64_t kMotorPwmPeriodNs = 1706667;
 
-constexpr int R_IN1 = 25;
-constexpr int R_IN2 = 23;
-constexpr int R_EN = 24;
+std::array<SysfsPwmChannel, 2> g_enable_pwm;
+// 순서: L_IN1, L_IN2, R_IN1, R_IN2
+GpioOutputLines g_direction_lines;
 
 bool g_motor_ready = false;
 int g_manual_pwm = 200;
@@ -111,37 +120,46 @@ int source_priority(DriveSource source) {
     }
 }
 
-int to_hw_pwm_duty(int pwm_255) {
-    constexpr int kHwRange = 1024;
-    return (clamp_pwm(pwm_255) * kHwRange) / 255;
+int64_t to_hw_pwm_duty_ns(int pwm_255) {
+    return (static_cast<int64_t>(clamp_pwm(pwm_255)) * kMotorPwmPeriodNs) / 255;
 }
 
-void set_motor_control(int en, int in1, int in2, int pwm, int dir) {
+void set_motor_control(int motor, int pwm, int dir) {
     if (!g_motor_ready) {
         return;
     }
 
+    SysfsPwmChannel& enable = g_enable_pwm[static_cast<std::size_t>(motor)];
+    const std::size_t in1 = static_cast<std::size_t>(motor) * 2;
+    const std::size_t in2 = in1 + 1;
     pwm = clamp_pwm(pwm);
-    pwmWrite(en, to_hw_pwm_duty(pwm));
+    enable.set_duty_ns(to_hw_pwm_duty_ns(pwm));
 
     if (dir == FORWARD) {
-        digitalWrite(in1, LOW);
-        digitalWrite(in2, HIGH);
+        g_direction_lines.set(in1, false);
+        g_direction_lines.set(in2, true);
     } else if (dir == BACKWARD) {
-        digitalWrite(in1, HIGH);
-        digitalWrite(in2, LOW);
+        g_direction_lines.set(in1, true);
+        g_direction_lines.set(in2, false);
     } else {
-        pwmWrite(en, 0);
-        digitalWrite(in1, LOW);
-        digitalWrite(in2, LOW);
+        enable.set_duty_ns(0);
+        g_direction_lines.set(in1, false);
+        g_direction_lines.set(in2, false);
     }
 }
 
 void apply_drive(int left_cmd, int right_cmd, int left_pwm, int right_pwm) {
     const int left_dir = (left_cmd > 0) ? FORWARD : (left_cmd < 0 ? BACKWARD : STOP);
     const int right_dir = (right_cmd > 0) ? FORWARD : (right_cmd < 0 ? BACKWARD : STOP);
-    set_motor_control(L_EN, L_IN1, L_IN2, (left_dir == STOP) ? 0 : left_pwm, left_dir);
-    set_motor_control(R_EN, R_IN1, R_IN2, (right_dir == STOP) ? 0 : right_pwm, right_dir);
+    set_motor_control(kLeftMotor, (left_dir == STOP) ? 0 : left_pwm, left_dir);
+    set_motor_control(kRightMotor, (right_dir == STOP) ? 0 : right_pwm, right_dir);
+}
+
+void release_motor_io() {
+    for (SysfsPwmChannel& channel : g_enable_pwm) {
+        channel.close();
+    }
+    g_direction_lines.close();
 }
 
 void stop_all() {
@@ -271,27 +289,16 @@ void apply_selected_drive_locked() {
 
 bool init() {
     std::lock_guard<std::mutex> lock(g_state_mutex);
-    if (wiringPiSetup() == -1) {
-        std::fprintf(stderr, "[TANK] wiringPiSetup failed; motor control disabled.\n");
+    std::string error;
+    // 방향 핀을 LOW로 먼저 잡은 뒤 PWM을 켜야 켜는 순간 모터가 돌지 않는다.
+    if (!g_direction_lines.open(kMotorGpioChip, {5, 6, 16, 26}, "tank_motor_dir", &error) ||
+        !g_enable_pwm[kLeftMotor].open(kMotorPwmChipGlob, 0, kMotorPwmPeriodNs, &error) ||
+        !g_enable_pwm[kRightMotor].open(kMotorPwmChipGlob, 1, kMotorPwmPeriodNs, &error)) {
+        std::fprintf(stderr, "[TANK] motor I/O init failed: %s; motor control disabled.\n", error.c_str());
+        release_motor_io();
         g_motor_ready = false;
         return false;
     }
-
-    pinMode(L_EN, PWM_OUTPUT);
-    pinMode(R_EN, PWM_OUTPUT);
-    pinMode(L_IN1, OUTPUT);
-    pinMode(L_IN2, OUTPUT);
-    pinMode(R_IN1, OUTPUT);
-    pinMode(R_IN2, OUTPUT);
-
-    digitalWrite(L_IN1, LOW);
-    digitalWrite(L_IN2, LOW);
-    digitalWrite(R_IN1, LOW);
-    digitalWrite(R_IN2, LOW);
-
-    pwmSetMode(PWM_MODE_MS);
-    pwmSetClock(32);
-    pwmSetRange(1024);
 
     g_motor_ready = true;
     g_active_source = DriveSource::kManualKey;
@@ -314,6 +321,7 @@ void shutdown() {
     g_left_pwm = 0;
     g_right_pwm = 0;
     stop_all();
+    release_motor_io();
     g_motor_ready = false;
 }
 

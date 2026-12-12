@@ -13,10 +13,7 @@
 #include <string>
 #include <thread>
 
-#include <fcntl.h>
-#include <linux/i2c-dev.h>
-#include <sys/ioctl.h>
-#include <unistd.h>
+#include "sysfs_pwm.hpp"
 
 namespace {
 
@@ -86,143 +83,50 @@ const char* mode_to_cstr(PtzMode mode) {
     return mode == PtzMode::kVr ? "vr" : "manual";
 }
 
-class Pca9685Driver {
+// 업스트림 pwm-pca9685 드라이버가 만든 pwmchip의 두 채널로 SG90 펄스를 낸다.
+// PCA9685의 PRE_SCALE은 16채널 공통이라 두 채널에 같은 주기를 쓴다.
+class ServoPwmDriver {
 public:
-    Pca9685Driver() = default;
-
-    ~Pca9685Driver() {
-        close_device();
-    }
-
-    bool open_device(const std::string& device, int address, int pwm_frequency_hz) {
-        fd_ = open(device.c_str(), O_RDWR);
-        if (fd_ < 0) {
-            std::fprintf(stderr,
-                         "[PTZ] Failed to open I2C device %s: %s\n",
-                         device.c_str(),
-                         std::strerror(errno));
-            return false;
-        }
-
-        if (ioctl(fd_, I2C_SLAVE, address) < 0) {
-            std::fprintf(stderr,
-                         "[PTZ] Failed to set I2C addr 0x%02X: %s\n",
-                         address,
-                         std::strerror(errno));
-            close_device();
-            return false;
-        }
-
-        if (!write_reg(kMode1, 0x00)) {
-            close_device();
-            return false;
-        }
-        usleep(10000);
-
-        if (!set_pwm_frequency(static_cast<double>(pwm_frequency_hz))) {
-            close_device();
+    bool open_device(const std::string& chip_glob,
+                     int pan_channel,
+                     int tilt_channel,
+                     int pwm_frequency_hz) {
+        const int64_t period_ns = 1000000000LL / std::max(1, pwm_frequency_hz);
+        std::string error;
+        if (!pan_.open(chip_glob, pan_channel, period_ns, &error) ||
+            !tilt_.open(chip_glob, tilt_channel, period_ns, &error)) {
+            std::fprintf(stderr, "[PTZ] Failed to open servo PWM: %s\n", error.c_str());
+            pan_.close();
+            tilt_.close();
             return false;
         }
 
         std::fprintf(stderr,
-                     "[PTZ] PCA9685 ready: %s addr=0x%02X freq=%dHz\n",
-                     device.c_str(),
-                     address,
+                     "[PTZ] servo PWM ready: %s ch=%d/%d freq=%dHz\n",
+                     chip_glob.c_str(),
+                     pan_channel,
+                     tilt_channel,
                      pwm_frequency_hz);
         return true;
     }
 
-    bool set_pan_tilt(int pan_channel, int tilt_channel, float pan_deg, float tilt_deg) {
-        return set_servo_angle(pan_channel, pan_deg) &&
-               set_servo_angle(tilt_channel, tilt_deg);
+    bool set_pan_tilt(float pan_deg, float tilt_deg) {
+        return pan_.set_duty_ns(servo_pulse_ns(pan_deg)) &&
+               tilt_.set_duty_ns(servo_pulse_ns(tilt_deg));
     }
 
 private:
-    static constexpr uint8_t kMode1 = 0x00;
-    static constexpr uint8_t kPrescale = 0xFE;
-    static constexpr uint8_t kLed0OnL = 0x06;
-    static constexpr uint8_t kLed0OnH = 0x07;
-    static constexpr uint8_t kLed0OffL = 0x08;
-    static constexpr uint8_t kLed0OffH = 0x09;
     static constexpr double kServoMinUs = 500.0;
     static constexpr double kServoMaxUs = 2500.0;
-    static constexpr double kFrameUs = 20000.0;
-    static constexpr double kPwmResolution = 4096.0;
 
-    int fd_ = -1;
+    SysfsPwmChannel pan_;
+    SysfsPwmChannel tilt_;
 
-    void close_device() {
-        if (fd_ >= 0) {
-            close(fd_);
-            fd_ = -1;
-        }
-    }
-
-    bool write_reg(uint8_t reg, uint8_t value) {
-        const uint8_t buf[2] = {reg, value};
-        if (write(fd_, buf, sizeof(buf)) != static_cast<ssize_t>(sizeof(buf))) {
-            std::fprintf(stderr, "[PTZ] I2C write reg 0x%02X failed: %s\n", reg, std::strerror(errno));
-            return false;
-        }
-        return true;
-    }
-
-    bool read_reg(uint8_t reg, uint8_t& value) {
-        if (write(fd_, &reg, 1) != 1) {
-            std::fprintf(stderr, "[PTZ] I2C address write failed: %s\n", std::strerror(errno));
-            return false;
-        }
-        if (read(fd_, &value, 1) != 1) {
-            std::fprintf(stderr, "[PTZ] I2C read reg 0x%02X failed: %s\n", reg, std::strerror(errno));
-            return false;
-        }
-        return true;
-    }
-
-    bool set_pwm_frequency(double freq_hz) {
-        double prescale_value = 25000000.0 / kPwmResolution / freq_hz - 1.0;
-        const auto prescale = static_cast<uint8_t>(std::floor(prescale_value + 0.5));
-
-        uint8_t old_mode = 0;
-        if (!read_reg(kMode1, old_mode)) {
-            return false;
-        }
-
-        const uint8_t sleep_mode = static_cast<uint8_t>((old_mode & 0x7F) | 0x10);
-        if (!write_reg(kMode1, sleep_mode)) {
-            return false;
-        }
-        if (!write_reg(kPrescale, prescale)) {
-            return false;
-        }
-        if (!write_reg(kMode1, old_mode)) {
-            return false;
-        }
-        usleep(5000);
-        if (!write_reg(kMode1, static_cast<uint8_t>(old_mode | 0xA1))) {
-            return false;
-        }
-        usleep(5000);
-        return true;
-    }
-
-    bool set_pwm(int channel, int on, int off) {
-        if (channel < 0 || channel > 15) {
-            return false;
-        }
-        return write_reg(static_cast<uint8_t>(kLed0OnL + 4 * channel), static_cast<uint8_t>(on & 0xFF)) &&
-               write_reg(static_cast<uint8_t>(kLed0OnH + 4 * channel), static_cast<uint8_t>((on >> 8) & 0x0F)) &&
-               write_reg(static_cast<uint8_t>(kLed0OffL + 4 * channel), static_cast<uint8_t>(off & 0xFF)) &&
-               write_reg(static_cast<uint8_t>(kLed0OffH + 4 * channel), static_cast<uint8_t>((off >> 8) & 0x0F));
-    }
-
-    bool set_servo_angle(int channel, float angle_deg) {
+    static int64_t servo_pulse_ns(float angle_deg) {
         const double clamped = clampf(angle_deg, 0.0f, 180.0f);
         const double pulse_us =
             kServoMinUs + (clamped / 180.0) * (kServoMaxUs - kServoMinUs);
-        int ticks = static_cast<int>(std::lround((pulse_us / kFrameUs) * kPwmResolution));
-        ticks = std::max(0, std::min(4095, ticks));
-        return set_pwm(channel, 0, ticks);
+        return static_cast<int64_t>(std::llround(pulse_us * 1000.0));
     }
 };
 
@@ -230,7 +134,7 @@ private:
 
 struct PtzController::Impl {
     PtzConfig config;
-    std::unique_ptr<Pca9685Driver> servo;
+    std::unique_ptr<ServoPwmDriver> servo;
     std::atomic<bool> running{false};
     std::atomic<bool> servo_ready{false};
     std::thread worker;
@@ -345,10 +249,7 @@ struct PtzController::Impl {
             current_tilt_local = step_toward(current_tilt_local, desired_tilt, kMaxStepPerTickDeg);
 
             if (servo_ready.load() && servo) {
-                servo->set_pan_tilt(config.pan_channel,
-                                    config.tilt_channel,
-                                    current_pan_local,
-                                    current_tilt_local);
+                servo->set_pan_tilt(current_pan_local, current_tilt_local);
             }
 
             {
@@ -375,22 +276,19 @@ bool PtzController::start(const PtzConfig& cfg) {
 
     auto* impl = new Impl();
     impl->config = cfg;
-    impl->servo = std::make_unique<Pca9685Driver>();
+    impl->servo = std::make_unique<ServoPwmDriver>();
     impl->current_pan = cfg.pan_center_deg;
     impl->current_tilt = cfg.tilt_center_deg;
     impl->imu_target_pan = cfg.pan_center_deg;
     impl->imu_target_tilt = cfg.tilt_center_deg;
 
     impl->running.store(true);
-    if (!impl->servo->open_device(cfg.i2c_device, cfg.i2c_address, cfg.pwm_frequency_hz)) {
+    if (!impl->servo->open_device(cfg.pwm_chip, cfg.pan_channel, cfg.tilt_channel, cfg.pwm_frequency_hz)) {
         std::fprintf(stderr, "[PTZ] SG90 init failed; PTZ motion disabled.\n");
         impl->servo_ready.store(false);
     } else {
         impl->servo_ready.store(true);
-        impl->servo->set_pan_tilt(cfg.pan_channel,
-                                  cfg.tilt_channel,
-                                  cfg.pan_center_deg,
-                                  cfg.tilt_center_deg);
+        impl->servo->set_pan_tilt(cfg.pan_center_deg, cfg.tilt_center_deg);
     }
 
     impl->worker = std::thread([impl]() {
@@ -412,10 +310,7 @@ void PtzController::stop() {
     }
 
     if (impl_->servo_ready.load() && impl_->servo) {
-        impl_->servo->set_pan_tilt(impl_->config.pan_channel,
-                                   impl_->config.tilt_channel,
-                                   impl_->config.pan_center_deg,
-                                   impl_->config.tilt_center_deg);
+        impl_->servo->set_pan_tilt(impl_->config.pan_center_deg, impl_->config.tilt_center_deg);
     }
 
     delete impl_;

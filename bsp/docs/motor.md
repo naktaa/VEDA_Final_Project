@@ -106,7 +106,7 @@ tank 연동, 정지 경로, IWDG 확인은 [firmware/stm32 확인](../../firmwar
 ## 5. 변경 가이드
 | 하고 싶은 일 | 고칠 파일 | 같이 맞출 것 | 확인 |
 | --- | --- | --- | --- |
-| 프레임 변경 | `firmware/protocol/motor_proto.{h,c}` | 펌웨어 재빌드·플래시, 모듈 재빌드 | `make -C firmware/protocol/test` |
+| 프레임 변경 | `firmware/protocol/motor_proto.{h,c}` | CubeIDE 프로젝트에 다시 복사해 펌웨어 재빌드·플래시, 모듈 재빌드 | `make -C firmware/protocol/test` |
 | baud 변경 | overlay `current-speed` | 펌웨어 USART1 설정 | dmesg의 baud |
 | 주기·시간 초과 | `stm32_motor.c`의 `STM32_MOTOR_*_MS` | 펌웨어 `MOTOR_CMD_TIMEOUT_MS`(200ms)보다 keepalive가 충분히 짧게 | 4장 + tank 정지 경로 |
 | 상태 필드 추가 | `stm32_motor_uapi.h` | 드라이버·tank의 `static_assert` 크기, devcheck 출력 | 세 곳 빌드 |

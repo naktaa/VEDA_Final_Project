@@ -40,5 +40,5 @@ VEDA는 MQTT를 공통 제어/상태 버스로 사용하고, 영상 스트림은
 
 - 환경 의존 값은 각 모듈 설정 파일로 분리합니다.
 - 루트 `CMake`는 Linux 네이티브 모듈인 `server/`, `tank/`만 묶습니다.
-- `qt/`, `ruview/`, `bsp/`(커널 모듈·overlay·Yocto), `firmware/stm32/`(arm-none-eabi)는 플랫폼별 독립 빌드를 유지합니다.
+- `qt/`, `ruview/`, `bsp/`(커널 모듈·overlay·Yocto), `firmware/stm32/`(STM32CubeIDE, 생성 코드는 레포 밖)는 플랫폼별 독립 빌드를 유지합니다.
 - `tank/`는 `bsp/drivers/stm32_motor/stm32_motor_uapi.h`와 `firmware/protocol/motor_proto.h` 헤더만 가져다 씁니다.

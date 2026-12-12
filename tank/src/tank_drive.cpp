@@ -10,8 +10,7 @@
 #include <mutex>
 #include <string>
 
-#include "gpio_line.hpp"
-#include "sysfs_pwm.hpp"
+#include "stm32_link.hpp"
 
 namespace tank_drive {
 
@@ -19,23 +18,11 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-constexpr int STOP = 0;
-constexpr int FORWARD = 1;
-constexpr int BACKWARD = 2;
+// 모터 PWM·방향은 NUCLEO-F103RB가 구동한다(firmware/stm32). Pi는 커널 드라이버(bsp/drivers/stm32_motor)에 좌·우 값만 쓴다. 실구동 미검증.
+// GPIO14/15 PL011 (config.txt: enable_uart=1, dtoverlay=disable-bt, dtoverlay=stm32-motor, 시리얼 콘솔 끔)
+constexpr const char* kMotorDevice = STM32_MOTOR_DEVICE;
 
-// I2S 마이크(GPIO18~21)와 겹치지 않도록 bsp/의 배선으로 옮겼다. 실구동 미검증.
-// EN: SoC PWM(pwm-bcm2835, dtoverlay=pwm-2chan,pin=12,func=4,pin2=13,func2=4) ch0=GPIO12, ch1=GPIO13
-// 방향: gpiochip0 BCM 번호 L_IN1=5, L_IN2=6, R_IN1=16, R_IN2=26
-constexpr const char* kMotorPwmChipGlob = "/sys/bus/platform/drivers/bcm2835-pwm/*.pwm/pwm/pwmchip*";
-constexpr const char* kMotorGpioChip = "/dev/gpiochip0";
-constexpr int kLeftMotor = 0;
-constexpr int kRightMotor = 1;
-// 이전 wiringPi 설정(19.2MHz / clock 32 / range 1024 ≈ 586Hz)과 같은 주기다.
-constexpr int64_t kMotorPwmPeriodNs = 1706667;
-
-std::array<SysfsPwmChannel, 2> g_enable_pwm;
-// 순서: L_IN1, L_IN2, R_IN1, R_IN2
-GpioOutputLines g_direction_lines;
+Stm32Link g_link;
 
 bool g_motor_ready = false;
 int g_manual_pwm = 200;
@@ -51,6 +38,7 @@ Clock::time_point g_last_motion;
 int g_motion_hold_timeout_ms = 200;
 bool g_idle_autostop_enabled = true;
 DriveSource g_active_source = DriveSource::kManualKey;
+bool g_link_ready_last = false;
 std::mutex g_state_mutex;
 
 struct SourceDriveState {
@@ -120,46 +108,18 @@ int source_priority(DriveSource source) {
     }
 }
 
-int64_t to_hw_pwm_duty_ns(int pwm_255) {
-    return (static_cast<int64_t>(clamp_pwm(pwm_255)) * kMotorPwmPeriodNs) / 255;
-}
-
-void set_motor_control(int motor, int pwm, int dir) {
-    if (!g_motor_ready) {
-        return;
+int signed_drive(int cmd, int pwm) {
+    if (cmd == 0) {
+        return 0;
     }
-
-    SysfsPwmChannel& enable = g_enable_pwm[static_cast<std::size_t>(motor)];
-    const std::size_t in1 = static_cast<std::size_t>(motor) * 2;
-    const std::size_t in2 = in1 + 1;
-    pwm = clamp_pwm(pwm);
-    enable.set_duty_ns(to_hw_pwm_duty_ns(pwm));
-
-    if (dir == FORWARD) {
-        g_direction_lines.set(in1, false);
-        g_direction_lines.set(in2, true);
-    } else if (dir == BACKWARD) {
-        g_direction_lines.set(in1, true);
-        g_direction_lines.set(in2, false);
-    } else {
-        enable.set_duty_ns(0);
-        g_direction_lines.set(in1, false);
-        g_direction_lines.set(in2, false);
-    }
+    return (cmd > 0) ? clamp_pwm(pwm) : -clamp_pwm(pwm);
 }
 
 void apply_drive(int left_cmd, int right_cmd, int left_pwm, int right_pwm) {
-    const int left_dir = (left_cmd > 0) ? FORWARD : (left_cmd < 0 ? BACKWARD : STOP);
-    const int right_dir = (right_cmd > 0) ? FORWARD : (right_cmd < 0 ? BACKWARD : STOP);
-    set_motor_control(kLeftMotor, (left_dir == STOP) ? 0 : left_pwm, left_dir);
-    set_motor_control(kRightMotor, (right_dir == STOP) ? 0 : right_pwm, right_dir);
-}
-
-void release_motor_io() {
-    for (SysfsPwmChannel& channel : g_enable_pwm) {
-        channel.close();
+    if (!g_motor_ready) {
+        return;
     }
-    g_direction_lines.close();
+    g_link.set_drive(signed_drive(left_cmd, left_pwm), signed_drive(right_cmd, right_pwm));
 }
 
 void stop_all() {
@@ -290,12 +250,8 @@ void apply_selected_drive_locked() {
 bool init() {
     std::lock_guard<std::mutex> lock(g_state_mutex);
     std::string error;
-    // 방향 핀을 LOW로 먼저 잡은 뒤 PWM을 켜야 켜는 순간 모터가 돌지 않는다.
-    if (!g_direction_lines.open(kMotorGpioChip, {5, 6, 16, 26}, "tank_motor_dir", &error) ||
-        !g_enable_pwm[kLeftMotor].open(kMotorPwmChipGlob, 0, kMotorPwmPeriodNs, &error) ||
-        !g_enable_pwm[kRightMotor].open(kMotorPwmChipGlob, 1, kMotorPwmPeriodNs, &error)) {
-        std::fprintf(stderr, "[TANK] motor I/O init failed: %s; motor control disabled.\n", error.c_str());
-        release_motor_io();
+    if (!g_link.open(kMotorDevice, &error)) {
+        std::fprintf(stderr, "[TANK] motor link init failed: %s; motor control disabled.\n", error.c_str());
         g_motor_ready = false;
         return false;
     }
@@ -303,13 +259,17 @@ bool init() {
     g_motor_ready = true;
     g_active_source = DriveSource::kManualKey;
     g_source_states = {};
+    g_link_ready_last = false;
     g_last_motion = Clock::now();
     g_left_cmd = 0;
     g_right_cmd = 0;
     g_left_pwm = 0;
     g_right_pwm = 0;
     stop_all();
-    std::fprintf(stderr, "[TANK] motor control ready (manual PWM=%d)\n", g_manual_pwm);
+    std::fprintf(stderr,
+                 "[TANK] motor link opened (%s, manual PWM=%d); waiting for STM32 READY\n",
+                 kMotorDevice,
+                 g_manual_pwm);
     return true;
 }
 
@@ -321,7 +281,7 @@ void shutdown() {
     g_left_pwm = 0;
     g_right_pwm = 0;
     stop_all();
-    release_motor_io();
+    g_link.close();
     g_motor_ready = false;
 }
 
@@ -473,7 +433,7 @@ void set_manual_speed(int pwm) {
 DriveStatusSnapshot get_status_snapshot() {
     std::lock_guard<std::mutex> lock(g_state_mutex);
     DriveStatusSnapshot snapshot;
-    snapshot.motor_ready = g_motor_ready;
+    snapshot.motor_ready = g_motor_ready && g_link.is_ready();
     snapshot.moving = (g_left_cmd != 0 || g_right_cmd != 0);
     snapshot.manual_pwm = g_manual_pwm;
     snapshot.left_cmd = g_left_cmd;
@@ -492,6 +452,23 @@ void set_idle_autostop(bool enabled, int timeout_ms) {
 
 void tick() {
     std::lock_guard<std::mutex> lock(g_state_mutex);
+
+    // 링크가 끊기면(STM32 READY 상실·Pi 명령 200ms 끊김·응답 없음) 모든 입력원을 멈춘다. 링크가 돌아와도 새 명령이 올 때까지 정지.
+    // take_ready_loss는 READY 상실·명령 끊김 사건을, is_ready 변화는 STATUS가 500ms 넘게 없는 경우를 맡는다.
+    const bool ready_lost = g_link.take_ready_loss();
+    const bool link_ready = g_link.is_ready();
+    if (ready_lost || (g_link_ready_last && !link_ready)) {
+        std::fprintf(stderr, "[TANK] motor link lost (STM32 READY lost or drive updates stalled); all drive sources stopped\n");
+        for (SourceDriveState& state : g_source_states) {
+            set_state(state, 0, 0, 0, 0, Clock::now());
+        }
+        apply_selected_drive_locked();
+    }
+    g_link_ready_last = link_ready;
+
+    // 매 tick 현재 명령을 다시 넘긴다. 드라이버는 200ms 넘게 갱신이 없으면 STOP을 보낸다.
+    apply_drive(g_left_cmd, g_right_cmd, g_left_pwm, g_right_pwm);
+
     if (!g_idle_autostop_enabled) {
         return;
     }

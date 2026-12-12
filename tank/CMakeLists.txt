@@ -84,6 +84,7 @@ set(COMMON_SOURCES
   src/rc_status_publisher.cpp
   src/rc_status_types.cpp
   src/rtsp_server.cpp
+  src/stm32_link.cpp
   src/sysfs_pwm.cpp
   src/system_usage_monitor.cpp
   src/tank_drive.cpp
@@ -93,6 +94,8 @@ set(COMMON_SOURCES
 
 set(COMMON_INCLUDE_DIRS
   ${CMAKE_CURRENT_SOURCE_DIR}/include
+  ${CMAKE_CURRENT_SOURCE_DIR}/../firmware/protocol
+  ${CMAKE_CURRENT_SOURCE_DIR}/../bsp/drivers/stm32_motor
   ${OpenCV_INCLUDE_DIRS}
   ${GST_INCLUDE_DIRS}
   ${LIBCAMERA_INCLUDE_DIRS}
@@ -174,7 +177,6 @@ if(BUILD_LEGACY_VARIANTS)
     src/main_raw.cpp
     src/app_config.cpp
     src/frame_jpeg_cache.cpp
-    src/gpio_line.cpp
     src/gst_camera_capture.cpp
     src/http_vr_server.cpp
     src/image_utils.cpp
@@ -182,6 +184,7 @@ if(BUILD_LEGACY_VARIANTS)
     src/mqtt_drive.cpp
     src/ptz_control.cpp
     src/rtsp_server.cpp
+    src/stm32_link.cpp
     src/sysfs_pwm.cpp
     src/tank_drive.cpp
     src/timebase.cpp

@@ -22,6 +22,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "motor_proto.h"
+#include "stm32_motor_uapi.h"
+
 static int read_attribute(const char *directory, const char *attribute, char value[64])
 {
 	char path[PATH_MAX];
@@ -324,6 +327,41 @@ out:
 		      "readback OK; disabled/unexported");
 }
 
+/*
+ * /dev/stm32_motor 상태를 읽어 1초 안에 READY가 되는지 본다. 모터 명령은 쓰지 않는다.
+ * PING·keepalive는 드라이버가 보내므로 여기서는 읽기만 한다. tank가 열고 있으면 open이 EBUSY다.
+ */
+static int check_motor(void)
+{
+	struct stm32_motor_state state;
+	bool have_state = false;
+	int fd, tries, ret = -ETIMEDOUT;
+
+	fd = open(STM32_MOTOR_DEVICE, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return report("motor", -errno, "open " STM32_MOTOR_DEVICE " (dtoverlay=stm32-motor, stop tank first)");
+
+	for (tries = 0; tries < 20; tries++) {
+		if (read(fd, &state, sizeof(state)) != (ssize_t)sizeof(state)) {
+			ret = -EIO;
+			break;
+		}
+
+		have_state = true;
+		if (state.ready) {
+			ret = 0;
+			break;
+		}
+		usleep(50000);
+	}
+	if (have_state)
+		printf("motor: flags=0x%02x ready=%d idle_stop=%d iwdg_reset=%d L=%d R=%d rx_errors=%u\n",
+		       state.flags, state.ready, !!(state.flags & MP_STATUS_IDLE_STOP),
+		       !!(state.flags & MP_STATUS_IWDG_RESET), state.left, state.right, state.rx_errors);
+	close(fd);
+	return report("motor", ret, ret ? "STM32 READY within 1s via driver" : "STM32 link READY");
+}
+
 static int check_sonar(void)
 {
 	char directory[PATH_MAX], value[64];
@@ -544,7 +582,7 @@ out:
 
 int main(int argc, char **argv)
 {
-	const char * const commands[] = { "imu", "pca", "cam", "mic", "sonar", "pwm" };
+	const char * const commands[] = { "imu", "pca", "cam", "mic", "sonar", "motor" };
 	size_t i;
 	int status = 0;
 	bool all;
@@ -570,11 +608,11 @@ int main(int argc, char **argv)
 		status |= check_mic();
 	if (all || !strcmp(argv[1], "sonar"))
 		status |= check_sonar();
-	if (all || !strcmp(argv[1], "pwm"))
-		status |= check_pwm(false);
+	if (all || !strcmp(argv[1], "motor"))
+		status |= check_motor();
 
 	return status;
 usage:
-	fprintf(stderr, "usage: %s all|imu|pca|cam|mic|sonar|pwm\n", argv[0]);
+	fprintf(stderr, "usage: %s all|imu|pca|cam|mic|sonar|motor\n", argv[0]);
 	return 1;
 }

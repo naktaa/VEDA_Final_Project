@@ -1,0 +1,25 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * GPIO14/15 PL011(uart0)에 STM32 모터 링크를 serdev 자식으로 붙인다(bsp/drivers/stm32_motor).
+ * disable-bt 다음에 적용한다. 자식 노드가 있으면 ttyAMA0(/dev/serial0)은 만들어지지 않는다.
+ */
+
+/ {
+	compatible = "brcm,bcm2711";
+
+	fragment@0 {
+		target = <&uart0>;
+
+		__overlay__ {
+			status = "okay";
+
+			stm32-motor {
+				compatible = "veda,stm32-motor";
+				/* 드라이버가 probe에서 읽어 baud로 쓴다. 펌웨어 USART1과 같아야 한다. */
+				current-speed = <115200>;
+			};
+		};
+	};
+};

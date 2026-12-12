@@ -13,8 +13,8 @@
 | --- | --- |
 | `conf/templates/veda/local.conf.sample` | `MACHINE = "raspberrypi4-64"`, `DL_DIR`·`SSTATE_DIR`(`~/yocto` 아래), `require conf/veda-devices.inc`, `include wifi-secret.conf` |
 | `conf/veda-devices.inc` | overlay 목록(`RPI_KERNEL_DEVICETREE_OVERLAYS`), `config.txt` 줄(`RPI_EXTRA_CONFIG`), `ENABLE_I2C`, `i2c-dev` 자동 적재, `RPI_USE_U_BOOT` |
-| `recipes-kernel/linux/linux-raspberrypi_%.bbappend` | config 조각 `veda.cfg`(`CONFIG_SRF04=m`), 직접 작성 overlay `.dts` 4개를 커널 트리에 복사 |
-| `recipes-kernel/{mpu6050-iio,inmp441-codec,imx219-study}` | `inherit module`로 외부 모듈 빌드·설치 |
+| `recipes-kernel/linux/linux-raspberrypi_%.bbappend` | config 조각 `veda.cfg`(`CONFIG_SRF04=m`), 직접 작성 overlay `.dts` 5개를 커널 트리에 복사 |
+| `recipes-kernel/{mpu6050-iio,inmp441-codec,imx219-study,stm32-motor}` | `inherit module`로 외부 모듈 빌드·설치 |
 | `recipes-bsp/rpi-u-boot-scr` | `saveenv`를 뺀 `boot.cmd.in` |
 | `recipes-multimedia/libcamera` | `PACKAGECONFIG:append = " gst"` |
 | `recipes-apps/devcheck` | 확인 앱 |
@@ -51,11 +51,26 @@ Raspberry Pi Imager → "Use custom" → **32GB 카드**(64GB 카드 아님) →
 | 확인 | 명령 | 정상 결과 |
 | --- | --- | --- |
 | 빌드 변수 | `bitbake -e veda-image \| grep -E '^(RPI_USE_U_BOOT\|IMAGE_BOOT_FILES)='` | `"1"`, 끝에 `Image u-boot.bin;kernel8.img boot.scr` |
-| `config.txt` | `grep -n dtoverlay tmp/deploy/images/raspberrypi4-64/bootfiles/config.txt` | 장치 overlay 6줄(`mpu6050-iio`·`i2c-pwm-pca9685a`·`inmp441-study`·`srf04`·`pwm-2chan`·`imx219-study`) |
+| `config.txt` | `grep -nE 'dtoverlay\|enable_uart' tmp/deploy/images/raspberrypi4-64/bootfiles/config.txt` | 장치 overlay 7줄(`mpu6050-iio`·`i2c-pwm-pca9685a`·`inmp441-study`·`srf04`·`disable-bt`·`imx219-study`·`stm32-motor`)과 `enable_uart=1`. `cmdline.txt`에 `console=serial0`이 없어야 함(STM32 UART) |
 | 모듈 패키지 | `oe-pkgdata-util list-pkg-files mpu6050-iio` | `/lib/modules/6.6.63-v8/updates/*.ko.xz` |
 | 부팅 | `[Yocto] uname -r` | `6.6.63-v8` |
 | 네트워크 | 노트북 `ssh yocto` | 비밀번호 없이 root 접속 |
 | 장치 | `[Yocto] devcheck all` | 6개 PASS |
+
+### 이미지에 들어간 장치와 상태
+모두 부팅 때 `config.txt`의 overlay가 DT 노드를 만들고, udev가 compatible modalias로 모듈을 올린다. 앱에서 쓰는 법은 [interfaces](interfaces.md)에 있다.
+
+| 장치 | 모듈(패키지) / overlay | 확인 |
+| --- | --- | --- |
+| IMU | `mpu6050-iio`(직접 작성) / `mpu6050-iio` | bsp-study PASS. 이 레포는 TASK-001 사용자 보고(출력 미첨부) |
+| 카메라 | `imx219-study`(직접 작성) / `imx219-study` | bsp-study PASS |
+| 마이크 | `inmp441-codec`(직접 작성) / `inmp441-study` | bsp-study PASS |
+| PCA9685 | 업스트림 `pwm-pca9685`(`kernel-modules`) / `i2c-pwm-pca9685a,addr=0x40` | bsp-study PASS. 이 레포는 TASK-001 사용자 보고(출력 미첨부) |
+| 초음파 | 업스트림 `srf04`(`veda.cfg`의 `CONFIG_SRF04=m`) / `srf04` | bsp-study PASS |
+| 모터 링크 | `stm32-motor`(직접 작성) / `disable-bt` 다음 `stm32-motor` | 레시피·모듈 컴파일만 직접 확인. 이미지 빌드·보드 확인은 사용자 판단으로 완료 처리(출력 미첨부). 모터 실구동 미검증 |
+
+- 그 밖에 들어간 것: `devcheck`, libcamera·rpicam-apps·GStreamer, Wi-Fi, dropbear SSH.
+- 들어가지 않은 것: tank 앱(따로 빌드해 복사), `arecord`, i2c-tools, STM32 펌웨어(ST-Link로 따로 플래시, [firmware/stm32](../../firmware/stm32/README.md)).
 
 ## 5. 변경 가이드
 | 하고 싶은 일 | 고칠 파일 | 같이 맞출 것 | 확인 |

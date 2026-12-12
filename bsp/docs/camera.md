@@ -18,12 +18,12 @@
 | DT/overlay | 평소 `camera_auto_detect=1`(firmware가 stock `imx219`). 시험 때 `camera_auto_detect=0` + `dtoverlay=imx219-study` | `dtoverlay=imx219-study`(`RASPBERRYPI_CAMERA_V2` 미사용) |
 | 센서 드라이버 | 평소 mainline `imx219`. 시험 때 `imx219_study.ko`를 `insmod` | `imx219_study`(`updates/`) 자동 적재. mainline `imx219.ko`는 복구용으로 남아 있지만 올라오지 않음 |
 | 수신 드라이버 | `bcm2835_unicam_legacy` | 같음 |
-| media controller | unicam compatible의 match data로 항상 켜짐(`bcm2835-unicam.c` L3303) | overlay의 `brcm,media-controller`가 있어야 켜짐([L67](../overlays/imx219-study-overlay.dts#L67)) |
+| media controller | unicam compatible의 match data로 항상 켜짐(`bcm2835-unicam.c` L3303) | overlay의 `brcm,media-controller`가 있어야 켜짐([L67](/bsp/overlays/imx219-study-overlay.dts#L67)) |
 | 6.6 차이 | — | `devm_v4l2_sensor_clk_get()`을 compat 헤더가 `devm_clk_get()`으로 대신 |
 | libcamera | 0.7.2(Debian) | 0.4.0 + rpicam-apps 1.4.2 |
 | 사용자 인터페이스 | `/dev/video0`, `/dev/v4l-subdev0`, `/dev/mediaN`, `rpicam-*` | 같음 |
 
-- 드라이버 이름·compatible은 `imx219-study`/`nakta,imx219-study`지만 엔티티 이름은 `imx219 10-0010`이다([L467](../drivers/imx219_study/imx219_study.c#L467)). libcamera가 이름 첫 단어로 CamHelper·튜닝 `imx219.json`을 고르기 때문이다.
+- 드라이버 이름·compatible은 `imx219-study`/`nakta,imx219-study`지만 엔티티 이름은 `imx219 10-0010`이다([imx219_study.c](/bsp/drivers/imx219_study/imx219_study.c) [L466-467](/bsp/drivers/imx219_study/imx219_study.c#L466)). libcamera가 이름 첫 단어로 CamHelper·튜닝 `imx219.json`을 고르기 때문이다.
 - 모드는 3280×2464 RAW10 하나(최대 21.19fps)다. 작은 해상도도 ISP가 축소한다.
 
 ## 3. 빌드·배포
@@ -58,8 +58,8 @@ media 장치 번호는 부팅마다 바뀔 수 있어 위처럼 driver 이름으
 | 하고 싶은 일 | 고칠 파일 | 같이 맞출 것 | 확인 |
 | --- | --- | --- | --- |
 | 드라이버 로직 수정 | `bsp/drivers/imx219_study/imx219_study.c` 한 곳 | 6.18에만 있는 API면 `imx219_compat.h`, 엔티티 이름 `imx219`는 유지 | 6.18 `make W=1`, `bitbake imx219-study`, 4장 libcamera 인식 |
-| 컨트롤 추가 | `imx219_init_controls()`([L264](../drivers/imx219_study/imx219_study.c#L264) 근처)와 `s_ctrl`([L162](../drivers/imx219_study/imx219_study.c#L162)) | libcamera 필수 컨트롤(GAIN·EXPOSURE·HBLANK·PIXEL_RATE·VBLANK)은 빼지 않음 | `v4l2-ctl -d $sd -l` |
-| 모드 추가 | 레지스터 테이블([L46](../drivers/imx219_study/imx219_study.c#L46)), `get_fmt`·`set_fmt`·`get_selection` | 지금은 상태 API 없이 고정 모드 1개라 구조 변경이 필요 | `--list-cameras` 모드 수 |
+| 컨트롤 추가 | `imx219_init_controls()`([L207-271](/bsp/drivers/imx219_study/imx219_study.c#L207))와 `s_ctrl`([L162-201](/bsp/drivers/imx219_study/imx219_study.c#L162)) | libcamera 필수 컨트롤(GAIN·EXPOSURE·HBLANK·PIXEL_RATE·VBLANK)은 빼지 않음 | `v4l2-ctl -d $sd -l` |
+| 모드 추가 | 레지스터 테이블([L46-91](/bsp/drivers/imx219_study/imx219_study.c#L46)), `get_fmt`·`set_fmt`·`get_selection` | 지금은 상태 API 없이 고정 모드 1개라 구조 변경이 필요 | `--list-cameras` 모드 수 |
 | Yocto에서 mainline으로 되돌리기 | 부트 파티션 `config.txt`(카드 리더) 또는 `veda-devices.inc` | `dtoverlay=imx219-study` → `dtoverlay=imx219` | 바인딩 `imx219` |
 | overlay 속성 변경 | `imx219-study-overlay.dts` | 6.6은 `brcm,media-controller` 유지, 레인·클럭은 드라이버 검사값(2레인·456MHz·24MHz)과 맞춤 | dmesg probe 오류 |
 
